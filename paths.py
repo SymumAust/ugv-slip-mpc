@@ -11,8 +11,9 @@ For each drive:
      degrees of the row axis is a row point, so an operator weaving inside a lane is still a row;
   4. replace each row pass by a straight line (rows in an orchard are straight; the line's
      lateral offset = mean lateral position of the pass = estimated lane centre);
-  5. lightly re-smooth the whole path so row/turn junctions have no kinks, resample, and
-     recompute heading psi and curvature kappa (the network's preview input later).
+  5. lightly re-smooth the whole path so row/turn junctions have no kinks, re-parameterise it by
+     its own arc length and compute heading psi and curvature kappa = d psi / d s from that same
+     geometry (cubic splines), so the controllers' path-frame model matches the simulator.
 Across drives:
   6. estimate the row (lane) spacing from the offsets of adjacent row passes;
   7. report how far the human operator strayed from the lane centre (a data-based lower
@@ -30,10 +31,12 @@ import os
 
 import numpy as np
 import pandas as pd
+from scipy.interpolate import CubicSpline
 from scipy.signal import savgol_filter
 
 DS = 0.10                 # resampling step along the path (m)
 SMOOTH_M = 5.1            # smoothing window for turns (m); chosen from 2.1/4.1/5.1 by lowest curvature spikes at equal GPS fit
+KAPPA_M = 1.1            # curvature = d psi / d s over this short window (m)
 JOIN_SMOOTH_M = 5.1       # second, light smoothing that removes kinks at row/turn joins (m)
 ROW_ANGLE_DEG = 15.0      # a point is "along the row" if its heading is within this of the row axis
 CLASSIFY_SMOOTH_M = 6.1   # heading used for the row/turn decision is smoothed over this distance (m),
@@ -63,6 +66,24 @@ def resample_by_distance(x, y, ds=DS):
     s = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
     su = np.arange(0, s[-1], ds)
     return su, np.interp(su, s, x), np.interp(su, s, y)
+
+
+def arclength_geometry(x, y, ds=DS):
+    """Re-parameterise a smooth curve by its own arc length and compute heading and curvature from
+    the same geometry, so that s is the true distance along (x, y) and kappa = d psi / d s exactly.
+    (Smoothing shortens turns: the old progress coordinate overstated arc length in turns by up to
+    ~20 %, and the Savitzky-Golay second derivative understated peak curvature by 25-40 %.)
+    Cubic splines in x(l), y(l) with l = chord length (= arc length to O(kappa^2 ds^2) at 0.1 m);
+    heading from the spline tangent, curvature = derivative of that heading."""
+    l = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
+    cx, cy = CubicSpline(l, x), CubicSpline(l, y)
+    su = np.arange(0, l[-1], ds)
+    dx, dy = cx(su, 1), cy(su, 1)
+    psi = np.unwrap(np.arctan2(dy, dx))
+    # kappa = d psi / d s of this very heading (local quadratic fit over KAPPA_M), so the two agree by
+    # construction; the spline's second derivative alone amplifies sub-millimetre wiggles of the curve
+    kappa = savgol_filter(psi, int(round(KAPPA_M / ds)) | 1, 2, deriv=1, delta=ds)
+    return su, cx(su), cy(su), psi, kappa, l
 
 
 def smooth_geometry(x, y, window_m, ds=DS):
@@ -174,12 +195,17 @@ def process_drive(f):
     xref, yref, seg, seg_id = xref[sl], yref[sl], seg[sl], seg_id[sl]
     # light second smoothing removes the small steps where a straight row line meets a turn
     s2, xr2, yr2 = resample_by_distance(xref, yref)
-    xf, yf, psif, kappaf = smooth_geometry(xr2, yr2, JOIN_SMOOTH_M)
-    # carry the row/turn labels over to the resampled path by nearest original index
+    xs2, ys2, _, _ = smooth_geometry(xr2, yr2, JOIN_SMOOTH_M)
+    # the final path: s = arc length of the smoothed curve, psi and kappa from that same geometry
+    s3, xf, yf, psif, kappaf, l2 = arclength_geometry(xs2, ys2)
+    # carry the row/turn labels over: final sample -> smoothed sample (by arc length) -> original index
     src = np.r_[0, np.cumsum(np.hypot(np.diff(xref), np.diff(yref)))]
     idx = np.clip(np.searchsorted(src, s2), 0, len(seg) - 1)
-    df = pd.DataFrame(dict(s=np.round(s2, 3), x=np.round(xf, 4), y=np.round(yf, 4), psi=np.round(psif, 5),
-                           kappa=np.round(kappaf, 5), seg=seg[idx], seg_id=seg_id[idx]))
+    j = np.clip(np.searchsorted(l2, s3), 0, len(idx) - 1)
+    idx = idx[j]
+    s2 = s3
+    df = pd.DataFrame(dict(s=np.round(s2, 4), x=np.round(xf, 6), y=np.round(yf, 6), psi=np.round(psif, 7),
+                           kappa=np.round(kappaf, 6), seg=seg[idx], seg_id=seg_id[idx]))
 
     # how far the reference ended up from the raw GPS (sanity check of the smoothing)
     tree_ref = np.column_stack([xf, yf])
