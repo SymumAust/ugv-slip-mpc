@@ -27,17 +27,18 @@ import imitation as im
 import mpc
 import policy
 import sim
+import teacher
 
 ROUNDS = 5
 T_MAX = 900.0          # cap on one DAgger rollout (s of simulated time); a slow policy still visits
                        # plenty of informative states, and the labelling cost stays bounded
-DATA, OUT = "data/dagger", "results/dagger"
+DATA, OUT = teacher.tag("data/dagger"), teacher.tag("results/dagger")
 
 
 def dagger_rollout(pol, drive, test, cal):
     """Network drives `drive`; the MPC labels every visited state. Returns features, labels, log."""
     m = im.controller_model(test, cal)
-    expert = mpc.MPC(m["a"], m["b"], im.TAU)
+    expert = teacher.expert(m, im.fold_name(test), im.TAU)
     P = sim.Path(drive)
     feats, labels = [], []
     pol.reset()
@@ -108,14 +109,12 @@ def figures(df):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    m = pd.read_csv("results/mpc/summary.csv")
-    m = m[m.controller == "mpc"].set_index("drive")
     t = df[df.role == "test drive"]
     fig, ax = plt.subplots(1, 4, figsize=(18, 4))
     for fold, g in t.groupby("fold"):
         d = g.drive.iloc[0]
         lab = d[:2]
-        ax[0].plot(g["round"], g.time_s / m.loc[d, "time_s"], "o-", label=f"test {lab}")
+        ax[0].plot(g["round"], g.time_s / teacher.mpc_reference(fold, d).time_s, "o-", label=f"test {lab}")
         ax[1].plot(g["round"], g.row_max_ey, "o-", label=f"test {lab}")
         ax[2].plot(g["round"], g.turn_max_ey, "o-", label=f"test {lab}")
         ax[3].plot(g["round"], g.corridor_violation_pct, "o-", label=f"test {lab}")

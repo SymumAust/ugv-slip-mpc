@@ -42,10 +42,11 @@ import mpc
 import policy
 import safety_filter as sfm
 import sim
+import teacher
 
 ROUNDS = 3
 T_MAX = 900.0
-DATA, OUT = "data/dagger_filter", "results/dagger_filter"
+DATA, OUT = teacher.tag("data/dagger_filter"), teacher.tag("results/dagger_filter")
 CFG = dict(rounds=ROUNDS, t_max=T_MAX, data=DATA, out=OUT, models=im.MODELS, folds=list(sim.CALIB_DRIVES))
 
 
@@ -57,7 +58,7 @@ def make_filter(test, cal):
 def filtered_rollout(pol, drive, test, cal, t_max):
     """Network + filter drive `drive`; the MPC labels every visited state from the applied command."""
     m = im.controller_model(test, cal)
-    expert = mpc.MPC(m["a"], m["b"], im.TAU)
+    expert = teacher.expert(m, im.fold_name(test), im.TAU)
     filt = make_filter(test, cal)
     safe = sfm.SafeController(pol, filt)
     safe.reset()
