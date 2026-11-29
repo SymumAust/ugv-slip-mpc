@@ -194,7 +194,9 @@ class SafetyFilter:
             if smax > 1e-4:
                 self.stats["slack_steps"] += 1
                 self.stats["max_slack"] = max(self.stats["max_slack"], smax)
-        u = np.clip(u, self.u_lo, self.u_hi)
+        # exact projection onto the input and rate box: OSQP meets constraints only to its tolerance
+        # (~1e-5), which would otherwise show up as tiny rate-limit violations
+        u = np.clip(u, np.maximum(self.u_lo, u_prev - self.du), np.minimum(self.u_hi, u_prev + self.du))
         self.stats["modified"] += int(np.max(np.abs(u - np.asarray(u_nn, float))) > 1e-3)
         self.stats["dev_v"].append(abs(u[0] - u_nn[0])); self.stats["dev_w"].append(abs(u[1] - u_nn[1]))
         self.stats["times"].append(time.perf_counter() - t0)
