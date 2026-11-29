@@ -10,3 +10,7 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 .venv/
+
+# pipeline re-run bookkeeping
+.stamps/
+logs/
