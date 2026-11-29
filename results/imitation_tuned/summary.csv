@@ -1,0 +1,10 @@
+controller,drive,completed,aborted,progress_pct,time_s,row_rms_ey,row_max_ey,turn_rms_ey,turn_max_ey,corridor_violation_pct,rate_violation_pct,infer_ms_median,infer_ms_p99,fold,role,n_train,val_r2
+bc,02_13B_Jackal,True,False,99.9,856.6,0.0388,0.068,0.018,0.081,0.0,0.607,0.0134,0.0271,test_02_13B_Jackal,test drive,12101,0.9973
+bc,01_13B_Jackal,True,False,100.0,2739.3,0.0496,0.804,0.0639,0.711,0.0,0.723,0.0144,0.0254,test_02_13B_Jackal,extra path,12101,0.9973
+bc,03_13B_Jackal,True,False,100.0,3547.5,0.0452,0.359,0.0222,0.136,0.0,0.423,0.0143,0.0254,test_02_13B_Jackal,extra path,12101,0.9973
+bc,04_13D_Jackal,True,False,100.0,1348.0,0.041,0.106,0.0269,0.169,0.0,0.668,0.0137,0.0238,test_04_13D_Jackal,test drive,9522,0.9946
+bc,01_13B_Jackal,False,True,3.1,120.3,0.3473,3.025,0.2621,0.373,2.243,1.995,0.0149,0.0285,test_04_13D_Jackal,extra path,9522,0.9946
+bc,03_13B_Jackal,True,False,100.0,3718.9,0.0429,0.756,0.0242,0.086,0.0,0.756,0.0146,0.0318,test_04_13D_Jackal,extra path,9522,0.9946
+bc,05_13D_Jackal,True,False,100.0,1495.4,0.2107,2.796,0.3892,2.427,1.23,1.137,0.0137,0.0261,test_05_13D_Jackal,test drive,9812,0.9986
+bc,01_13B_Jackal,True,False,100.0,2345.4,0.142,2.7,0.0667,0.692,0.418,1.654,0.0143,0.0274,test_05_13D_Jackal,extra path,9812,0.9986
+bc,03_13B_Jackal,False,True,89.2,3080.6,0.0973,2.312,0.2128,3.077,0.25,1.253,0.0145,0.0273,test_05_13D_Jackal,extra path,9812,0.9986
