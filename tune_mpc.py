@@ -6,7 +6,7 @@ Leave-one-drive-out, like everything else: for the fold that tests drive T, the 
 only from runs on the fold's two TRAINING drives (plant = that drive's own a, b; MPC model = the
 fold's calibration). The test drive and the extra paths 01, 03 are never used for the choice.
 
-Grid (36):  q_y in {10, 20, 40, 80}, q_psi in {1, 3, 10}, r_dw in {2, 8, 32};
+Grid (63):  q_y in {10, 20, 40, 80, 160, 320, 640} (160-640 added after the first run: best was at the edge), q_psi in {1, 3, 10}, r_dw in {2, 8, 32};
             terminal weights qN_y = 2 q_y, qN_psi = 2 q_psi; q_v, r_dv, slack penalties and v_ref unchanged.
             The current weights (20, 3, 8) are part of the grid.
 
@@ -37,7 +37,7 @@ import mpc
 import sim
 
 TAU = 0.2
-GRID = dict(q_y=[10.0, 20.0, 40.0, 80.0], q_psi=[1.0, 3.0, 10.0], r_dw=[2.0, 8.0, 32.0])
+GRID = dict(q_y=[10.0, 20.0, 40.0, 80.0, 160.0, 320.0, 640.0], q_psi=[1.0, 3.0, 10.0], r_dw=[2.0, 8.0, 32.0])
 CURRENT = dict(q_y=mpc.WEIGHTS["q_y"], q_psi=mpc.WEIGHTS["q_psi"], r_dw=mpc.WEIGHTS["r_dw"])
 TIME_FACTOR = 1.03
 TIE_M = 0.005
@@ -71,8 +71,18 @@ def run_mpc(drive, model, weights, t_max=None):
                 turn_max_ey=round(float(t.e_y.abs().max()), 3) if len(t) else np.nan,
                 corridor_violation_pct=round(100 * float((log.e_y.abs() > log.d).mean()), 3),
                 rate_violation_pct=round(100 * imitation.rate_violations(log), 3),
+                rate_saturation_pct=round(100 * rate_saturation(log), 3),
                 failures=sm["failures"], slack_steps=sm["slack_steps"],
                 solve_ms_median=sm["solve_ms_median"], solve_ms_p99=sm["solve_ms_p99"])
+
+
+def rate_saturation(log, frac=0.98):
+    """Share of steps where the command changes at (>= 98 % of) a rate limit: how 'bang-bang' the
+    teacher is. Reported only (not part of the selection rule); saturated labels are harder to imitate."""
+    L = sim.LIMITS
+    lim = np.array([L["acc_max"], L["alpha_max"]]) * sim.DT_CTRL
+    d = np.abs(np.diff(log[["v_c", "w_c"]].to_numpy(), axis=0))
+    return float(np.mean(np.any(d >= frac * lim, axis=1))) if len(d) else 0.0
 
 
 def grid_job(job):
@@ -175,7 +185,7 @@ def main():
         test = pd.DataFrame(pool.map(test_job, jobs))
     test.to_csv(os.path.join(OUT, "test.csv"), index=False)
     cols = ["fold", "drive", "controller", "key", "completed", "time_s", "row_rms_ey", "row_max_ey",
-            "turn_rms_ey", "turn_max_ey", "corridor_violation_pct", "slack_steps", "solve_ms_median", "solve_ms_p99"]
+            "turn_rms_ey", "turn_max_ey", "corridor_violation_pct", "rate_saturation_pct", "slack_steps", "solve_ms_median", "solve_ms_p99"]
     t2 = test[cols].copy()
     t2["fold"], t2["drive"] = t2.fold.str[5:7], t2.drive.str[:2]
     print(t2.sort_values(["fold", "drive", "controller"]).to_string(index=False))
