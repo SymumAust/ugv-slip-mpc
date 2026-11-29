@@ -148,7 +148,9 @@ def main():
           f"{len(jobs)} runs to do ({len(done_keys)} already done), {args.workers} workers", flush=True)
     with Pool(args.workers) as pool:
         for i, res in enumerate(pool.imap_unordered(grid_job, jobs), 1):
-            pd.DataFrame([res]).to_csv(runs_path, mode="a", header=not os.path.exists(runs_path), index=False)
+            # rewrite the whole file each time: robust if columns were added between runs
+            done = pd.concat([done, pd.DataFrame([res])], ignore_index=True)
+            done.to_csv(runs_path, index=False)
             print(f"  [{i}/{len(jobs)}] {res['fold'][5:7]} {res['drive'][:2]} {res['key']:<22} "
                   f"max {max(res['row_max_ey'], res['turn_max_ey']):.3f} m  time {res['time_s']:.0f} s  "
                   f"corr {res['corridor_violation_pct']}%  fail {res['failures']}  "
