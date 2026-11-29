@@ -25,11 +25,12 @@ import pandas as pd
 import mpc
 import policy
 import sim
+import teacher
 
 TAU = 0.2
 ABORT_EY = 3.0
 EXTRA = ("01_13B_Jackal", "03_13B_Jackal")
-DATA, MODELS, OUT = "data/imitation", "models", "results/imitation"
+DATA, MODELS, OUT = teacher.tag("data/imitation"), teacher.tag("models"), teacher.tag("results/imitation")
 
 
 def fold_name(test):
@@ -56,7 +57,7 @@ def collect_one(job):
     if os.path.exists(path):
         return path
     m = controller_model(test, cal)
-    F, U, log = policy.record_mpc(sim.Path(drive), plant(drive, cal), mpc.MPC(m["a"], m["b"], TAU))
+    F, U, log = policy.record_mpc(sim.Path(drive), plant(drive, cal), teacher.expert(m, fold_name(test), TAU))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     np.savez_compressed(path, F=F, U=U)
     print(f"  collected {len(F)} MPC samples on {drive} for fold {fold_name(test)}", flush=True)
@@ -131,12 +132,10 @@ def main():
 
 
 def compare(df):
-    """Side by side with the MPC on the same drives (step 3, results/mpc/summary.csv)."""
-    m = pd.read_csv("results/mpc/summary.csv")
-    m = m[m.controller == "mpc"].set_index("drive")
+    """Side by side with the MPC on the same drives (the teacher's own runs, see teacher.mpc_reference)."""
     out = []
     for _, r in df.iterrows():
-        mm = m.loc[r.drive]
+        mm = teacher.mpc_reference(r.fold, r.drive)
         out.append(dict(fold=r.fold, drive=r.drive, role=r.role, bc_completed=r.completed,
                         mpc_row_max=mm.row_max_ey, bc_row_max=r.row_max_ey,
                         mpc_turn_max=mm.turn_max_ey, bc_turn_max=r.turn_max_ey,
