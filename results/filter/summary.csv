@@ -1,0 +1,19 @@
+controller,drive,completed,aborted,progress_pct,time_s,row_rms_ey,row_max_ey,turn_rms_ey,turn_max_ey,corridor_violation_pct,rate_violation_pct,infer_ms_median,infer_ms_p99,fold,role,filter_steps,filter_active_pct,filter_modified_pct,recovery_steps,slack_steps,max_slack_m,qp_failures,mean_dev_v,mean_dev_w,filter_ms_median,filter_ms_p99
+network,02_13B_Jackal,True,False,100.0,363.4,0.0009,0.008,0.0021,0.012,0.0,0.083,0.0142,0.0253,test_02_13B_Jackal,test drive,,,,,,,,,,,
+network+filter,02_13B_Jackal,True,False,100.0,363.4,0.0008,0.006,0.0021,0.012,0.0,0.0,0.919,2.4929,test_02_13B_Jackal,test drive,3635.0,0.17,0.14,0.0,0.0,0.0,0.0,0.0143,0.0002,0.897,2.47
+network,01_13B_Jackal,True,False,100.0,1074.5,0.0118,0.128,0.0051,0.064,0.0,1.07,0.0148,0.0245,test_02_13B_Jackal,extra path,,,,,,,,,,,
+network+filter,01_13B_Jackal,True,False,100.0,1109.5,0.0559,1.084,0.3786,2.019,0.09,0.0,0.9419,20.4411,test_02_13B_Jackal,extra path,11096.0,8.14,5.26,10.0,24.0,0.563,0.0,0.0223,0.0347,0.917,20.398
+network,03_13B_Jackal,True,False,100.0,1408.0,0.001,0.016,0.0026,0.014,0.0,0.092,0.0152,0.0272,test_02_13B_Jackal,extra path,,,,,,,,,,,
+network+filter,03_13B_Jackal,True,False,100.0,1408.1,0.001,0.019,0.0027,0.021,0.0,0.0,0.9249,2.6315,test_02_13B_Jackal,extra path,14082.0,0.16,0.13,0.0,0.0,0.0,0.0,0.0036,0.011,0.901,2.601
+network,04_13D_Jackal,True,False,100.0,615.4,0.0008,0.008,0.0025,0.011,0.0,0.179,0.0146,0.0296,test_04_13D_Jackal,test drive,,,,,,,,,,,
+network+filter,04_13D_Jackal,True,False,100.0,615.4,0.0008,0.008,0.0025,0.011,0.0,0.0,0.9192,2.7518,test_04_13D_Jackal,test drive,6155.0,0.28,0.28,0.0,0.0,0.0,0.0,0.0104,0.0263,0.896,2.724
+network,01_13B_Jackal,True,False,100.0,1068.4,0.0231,0.473,0.0049,0.051,0.0,0.384,0.015,0.0298,test_04_13D_Jackal,extra path,,,,,,,,,,,
+network+filter,01_13B_Jackal,True,False,100.0,1070.5,0.0488,1.017,0.0283,0.638,0.056,0.0,0.9358,15.0903,test_04_13D_Jackal,extra path,10706.0,1.89,1.23,6.0,11.0,0.0317,0.0,0.0631,0.1218,0.911,15.064
+network,03_13B_Jackal,True,False,100.0,1409.4,0.0023,0.07,0.0027,0.012,0.0,0.043,0.0152,0.0258,test_04_13D_Jackal,extra path,,,,,,,,,,,
+network+filter,03_13B_Jackal,True,False,100.0,1409.4,0.0077,0.207,0.0027,0.012,0.0,0.0,0.9206,2.6748,test_04_13D_Jackal,extra path,14095.0,0.33,0.21,0.0,0.0,0.0,0.0,0.0009,0.0786,0.897,2.65
+network,05_13D_Jackal,True,False,100.0,589.1,0.0009,0.009,0.0131,0.115,0.0,0.289,0.0142,0.0206,test_05_13D_Jackal,test drive,,,,,,,,,,,
+network+filter,05_13D_Jackal,True,False,100.0,589.1,0.0039,0.09,0.0156,0.114,0.0,0.0,0.9066,6.3062,test_05_13D_Jackal,test drive,5892.0,1.05,0.44,0.0,0.0,0.0,0.0,0.0189,0.01,0.885,6.274
+network,01_13B_Jackal,True,False,100.0,1072.1,0.0045,0.096,0.0048,0.052,0.0,0.364,0.015,0.0305,test_05_13D_Jackal,extra path,,,,,,,,,,,
+network+filter,01_13B_Jackal,True,False,100.0,1072.7,0.0058,0.141,0.0051,0.046,0.0,0.0,0.9295,6.4766,test_05_13D_Jackal,extra path,10728.0,1.13,0.41,0.0,0.0,0.0,0.0,0.0062,0.0055,0.906,6.447
+network,03_13B_Jackal,True,False,100.0,1411.0,0.001,0.01,0.0027,0.013,0.0,0.05,0.0152,0.0314,test_05_13D_Jackal,extra path,,,,,,,,,,,
+network+filter,03_13B_Jackal,True,False,100.0,1411.1,0.001,0.01,0.0027,0.013,0.0,0.0,0.9252,2.5797,test_05_13D_Jackal,extra path,14112.0,0.16,0.08,0.0,0.0,0.0,0.0,0.005,0.006,0.902,2.548

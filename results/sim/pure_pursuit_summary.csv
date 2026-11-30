@@ -1,0 +1,6 @@
+drive,length_m,time_s,reached_end,row_rms_ey_m,row_max_ey_m,turn_max_ey_m,corridor_violation_pct
+01_13B_Jackal,1512,1524,True,0.008,0.082,0.089,0.0
+02_13B_Jackal,515,581,True,0.008,0.064,0.062,0.0
+03_13B_Jackal,1996,2036,True,0.006,0.071,0.071,0.0
+04_13D_Jackal,870,894,True,0.005,0.036,0.065,0.0
+05_13D_Jackal,829,781,True,0.005,0.066,0.099,0.0
