@@ -1,0 +1,19 @@
+drive,completed,time_s,row_rms_ey,row_max_ey,turn_rms_ey,turn_max_ey,corridor_violation_pct,rate_violation_pct,rate_saturation_pct,failures,slack_steps,solve_ms_median,solve_ms_p99,fold,role,controller,key
+02_13B_Jackal,True,364.1,0.0039,0.038,0.0089,0.038,0.0,0.0,0.192,0,0,7.17,8.79,test_02_13B_Jackal,test drive,mpc_current,qy20_qpsi3_rdw8
+02_13B_Jackal,True,364.0,0.0009,0.007,0.002,0.008,0.0,0.0,0.192,0,0,7.2,9.65,test_02_13B_Jackal,test drive,mpc_tuned,qy640_qpsi1_rdw2
+01_13B_Jackal,True,1068.6,0.005,0.059,0.0148,0.063,0.0,0.0,0.112,0,0,7.27,9.63,test_02_13B_Jackal,extra path,mpc_current,qy20_qpsi3_rdw8
+01_13B_Jackal,True,1068.5,0.0013,0.017,0.0036,0.021,0.0,0.0,0.197,0,0,7.25,10.32,test_02_13B_Jackal,extra path,mpc_tuned,qy640_qpsi1_rdw2
+03_13B_Jackal,True,1409.6,0.0038,0.042,0.0105,0.044,0.0,0.0,0.05,0,0,7.16,8.73,test_02_13B_Jackal,extra path,mpc_current,qy20_qpsi3_rdw8
+03_13B_Jackal,True,1409.2,0.0009,0.017,0.0025,0.012,0.0,0.0,0.05,0,0,7.24,9.26,test_02_13B_Jackal,extra path,mpc_tuned,qy640_qpsi1_rdw2
+04_13D_Jackal,True,615.6,0.0035,0.025,0.0097,0.036,0.0,0.0,0.114,0,0,7.16,8.74,test_04_13D_Jackal,test drive,mpc_current,qy20_qpsi3_rdw8
+04_13D_Jackal,True,615.4,0.0008,0.008,0.0024,0.012,0.0,0.0,0.13,0,0,7.21,9.21,test_04_13D_Jackal,test drive,mpc_tuned,qy640_qpsi10_rdw2
+01_13B_Jackal,True,1068.8,0.0051,0.057,0.0148,0.062,0.0,0.0,0.094,0,0,7.29,9.59,test_04_13D_Jackal,extra path,mpc_current,qy20_qpsi3_rdw8
+01_13B_Jackal,True,1068.6,0.0013,0.017,0.0037,0.021,0.0,0.0,0.197,0,0,7.29,10.22,test_04_13D_Jackal,extra path,mpc_tuned,qy640_qpsi10_rdw2
+03_13B_Jackal,True,1409.8,0.004,0.042,0.0105,0.042,0.0,0.0,0.05,0,0,7.33,9.12,test_04_13D_Jackal,extra path,mpc_current,qy20_qpsi3_rdw8
+03_13B_Jackal,True,1409.3,0.001,0.017,0.0026,0.011,0.0,0.0,0.057,0,0,7.37,9.42,test_04_13D_Jackal,extra path,mpc_tuned,qy640_qpsi10_rdw2
+05_13D_Jackal,True,585.3,0.0039,0.056,0.0186,0.084,0.0,0.0,0.342,0,0,7.25,9.34,test_05_13D_Jackal,test drive,mpc_current,qy20_qpsi3_rdw8
+05_13D_Jackal,True,585.3,0.0008,0.007,0.0054,0.027,0.0,0.0,0.427,0,0,7.28,10.32,test_05_13D_Jackal,test drive,mpc_tuned,qy640_qpsi1_rdw2
+01_13B_Jackal,True,1068.9,0.0052,0.055,0.0148,0.059,0.0,0.0,0.084,0,0,7.03,9.15,test_05_13D_Jackal,extra path,mpc_current,qy20_qpsi3_rdw8
+01_13B_Jackal,True,1068.8,0.0014,0.018,0.0038,0.02,0.0,0.0,0.187,0,0,7.07,10.24,test_05_13D_Jackal,extra path,mpc_tuned,qy640_qpsi1_rdw2
+03_13B_Jackal,True,1410.0,0.004,0.041,0.0105,0.04,0.0,0.0,0.05,0,0,7.13,8.82,test_05_13D_Jackal,extra path,mpc_current,qy20_qpsi3_rdw8
+03_13B_Jackal,True,1409.4,0.001,0.018,0.0026,0.011,0.0,0.0,0.057,0,0,6.71,9.05,test_05_13D_Jackal,extra path,mpc_tuned,qy640_qpsi1_rdw2
