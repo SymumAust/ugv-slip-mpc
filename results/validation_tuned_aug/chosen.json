@@ -1,0 +1,8 @@
+{
+  "chosen_round": {
+    "test_02_13B_Jackal": 3,
+    "test_04_13D_Jackal": 4,
+    "test_05_13D_Jackal": 2
+  },
+  "rule": "mean max|e_y| (network+filter) over 16 validation paths; admissible = all completed, 0 corridor; tie 0.005 m -> earlier"
+}

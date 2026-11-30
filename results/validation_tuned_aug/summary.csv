@@ -1,0 +1,13 @@
+fold,candidate,admissible,n_completed,score,worst_max_ey,paths_over_0p1,nn_completed,nn_mean_max_ey,nn_paths_over_0p1,chosen
+test_02_13B_Jackal,1,False,16,0.2791,1.5302,4,16,0.3303,4,False
+test_02_13B_Jackal,2,True,16,0.276,1.2155,5,16,0.4575,5,False
+test_02_13B_Jackal,3,True,16,0.1171,0.8718,3,16,0.1242,3,True
+test_02_13B_Jackal,4,False,15,0.141,1.1248,3,16,0.1717,3,False
+test_04_13D_Jackal,1,True,16,0.1642,0.7032,7,16,0.2519,7,False
+test_04_13D_Jackal,2,True,16,0.1608,1.2086,4,16,0.1719,4,False
+test_04_13D_Jackal,3,True,16,0.14,0.549,4,16,0.1741,4,False
+test_04_13D_Jackal,4,True,16,0.1125,0.7437,3,16,0.1264,3,True
+test_05_13D_Jackal,1,True,16,0.0822,0.2606,4,16,0.0949,4,False
+test_05_13D_Jackal,2,True,16,0.0736,0.2669,4,16,0.0869,4,True
+test_05_13D_Jackal,3,True,16,0.0811,0.262,5,16,0.0911,5,False
+test_05_13D_Jackal,4,True,16,0.0864,0.5448,3,16,0.0991,3,False
