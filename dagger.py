@@ -50,7 +50,7 @@ def dagger_rollout(pol, drive, test, cal):
         feats.append(f)
         return pol(P_, X, info)                    # applied
 
-    log = sim.run(P, im.plant(drive, cal), ctrl, t_max=T_MAX, abort_ey=im.ABORT_EY)
+    log = sim.run(P, im.plant(drive, cal, test), ctrl, t_max=T_MAX, abort_ey=im.ABORT_EY)
     return np.array(feats), np.array(labels), log, expert.summary()
 
 
@@ -74,7 +74,7 @@ def run_fold(test):
 
     evaluate_round(pol, 0, len(F_all))
     for r in range(1, ROUNDS + 1):
-        for drive in im.train_drives(test):
+        for drive in im.train_paths(test):
             path = os.path.join(DATA, fold, f"r{r}_{drive}.npz")
             if os.path.exists(path):
                 z = np.load(path)

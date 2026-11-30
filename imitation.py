@@ -37,12 +37,28 @@ def fold_name(test):
     return f"test_{test}"
 
 
+SYNTH = tuple(f"synth_{i:02d}" for i in range(12))      # synthetic_paths.py (used only if UGV_AUG=1)
+
+
 def train_drives(test):
     return [d for d in sim.CALIB_DRIVES if d != test]
 
 
-def plant(drive, cal):
-    p = cal["per_drive"].get(drive, cal["all"])
+def train_paths(test):
+    """Paths whose data trains the fold: its training drives, plus the synthetic paths with UGV_AUG=1."""
+    return train_drives(test) + (list(SYNTH) if teacher.AUG else [])
+
+
+def plant(drive, cal, test=None):
+    """Robot for a path. Real drive: its own calibration (or 'all' for 01, 03). Synthetic path: the
+    calibration of one of the fold's training drives (alternating), never one that saw the test drive."""
+    if drive.startswith("synth"):
+        if test is None:
+            raise ValueError("a synthetic path needs the fold (test drive) to choose its plant")
+        tr = train_drives(test)
+        p = cal["per_drive"][tr[int(drive[-2:]) % len(tr)]]
+    else:
+        p = cal["per_drive"].get(drive, cal["all"])
     return sim.Robot(p["a"], p["b"], TAU)
 
 
@@ -57,7 +73,7 @@ def collect_one(job):
     if os.path.exists(path):
         return path
     m = controller_model(test, cal)
-    F, U, log = policy.record_mpc(sim.Path(drive), plant(drive, cal), teacher.expert(m, fold_name(test), TAU))
+    F, U, log = policy.record_mpc(sim.Path(drive), plant(drive, cal, test), teacher.expert(m, fold_name(test), TAU))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     np.savez_compressed(path, F=F, U=U)
     print(f"  collected {len(F)} MPC samples on {drive} for fold {fold_name(test)}", flush=True)
@@ -66,7 +82,7 @@ def collect_one(job):
 
 def load_data(test, prefix="mpc"):
     Fs, Us = [], []
-    for d in train_drives(test):
+    for d in train_paths(test):
         z = np.load(os.path.join(DATA, fold_name(test), f"{prefix}_{d}.npz"))
         Fs.append(z["F"]); Us.append(z["U"])
     return np.vstack(Fs), np.vstack(Us)
@@ -104,7 +120,7 @@ def main():
     os.makedirs(MODELS, exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
     cal = sim.calibration_table()
-    jobs = [(t, d) for t in sim.CALIB_DRIVES for d in train_drives(t)]
+    jobs = [(t, d) for t in sim.CALIB_DRIVES for d in train_paths(t)]
     print(f"collecting MPC data: {len(jobs)} runs (cached runs are skipped)", flush=True)
     with Pool(min(2, os.cpu_count() or 1)) as pool:
         pool.map(collect_one, jobs)
@@ -114,7 +130,7 @@ def main():
         F, U = load_data(test)
         pol = policy.Policy.fit(F, U)
         pol.save(os.path.join(MODELS, f"bc_{fold_name(test)}.json"))
-        print(f"fold {fold_name(test)}: trained on {pol.train_info['n_samples']} samples from {train_drives(test)}, "
+        print(f"fold {fold_name(test)}: trained on {pol.train_info['n_samples']} samples from {train_paths(test)}, "
               f"{pol.train_info['epochs']} epochs, validation R^2 {pol.train_info['best_val_r2']:.4f}", flush=True)
         for drive, role in [(test, "test drive")] + [(e, "extra path") for e in EXTRA]:
             res, log = evaluate(pol, drive, cal, "bc")

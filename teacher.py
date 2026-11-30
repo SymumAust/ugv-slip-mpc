@@ -8,6 +8,7 @@ Which MPC teaches the networks (step 7a).
                           current-teacher pipeline is overwritten and the two can be compared.
 
     UGV_TEACHER=tuned python imitation.py      (then dagger.py, dagger_filter.py the same way)
+    UGV_TEACHER=tuned UGV_AUG=1 python ...      the same with synthetic training paths -> "_tuned_aug"
 """
 import json
 import os
@@ -19,7 +20,10 @@ import mpc
 NAME = os.environ.get("UGV_TEACHER", "current")
 if NAME not in ("current", "tuned"):
     raise SystemExit(f"UGV_TEACHER must be 'current' or 'tuned', not {NAME!r}")
-SUFFIX = "" if NAME == "current" else "_tuned"
+# UGV_AUG=1: the training data of every fold also comes from the synthetic paths (synth_paths.py);
+# folders get a further suffix "_aug". Evaluation is unchanged (real test drive and extra paths only).
+AUG = os.environ.get("UGV_AUG", "0") == "1"
+SUFFIX = ("" if NAME == "current" else "_tuned") + ("_aug" if AUG else "")
 WEIGHTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config", "mpc_weights.json")
 
 

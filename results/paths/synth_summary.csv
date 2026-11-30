@@ -1,0 +1,13 @@
+path,length_m,manoeuvres,row_fraction,kappa_abs_max,dkappa_ds_abs_max
+synth_00,165.4,transit transit sbend,0.463,0.629,0.655
+synth_01,207.8,transit uturn uturn transit,0.557,0.712,0.595
+synth_02,188.2,transit transit uturn uturn,0.522,1.047,0.989
+synth_03,166.0,sbend uturn transit sbend,0.574,0.87,0.631
+synth_04,168.9,uturn sbend uturn uturn,0.756,0.816,0.652
+synth_05,161.4,sbend sbend transit,0.667,0.547,0.96
+synth_06,184.1,transit uturn uturn uturn,0.668,0.681,0.528
+synth_07,164.1,uturn uturn sbend transit,0.576,0.957,0.792
+synth_08,170.2,uturn uturn sbend uturn,0.732,0.755,0.455
+synth_09,177.4,uturn transit uturn,0.682,0.795,0.755
+synth_10,164.6,uturn transit uturn uturn,0.54,0.991,0.971
+synth_11,172.2,uturn transit sbend,0.647,0.722,0.414

@@ -8,7 +8,8 @@ Start   the fold's last filter-in-the-loop DAgger network trained with the tuned
 Model   path-frame kinematics with the training drive's own a, b and the lag tau (the same equations
         as the simulator, RK4 at 0.02 s), the same curvature and corridor preview the network sees.
         Written in PyTorch, so the cost can be differentiated through a whole closed-loop rollout.
-Starts  states the network + filter really visit on the fold's TRAINING drives (simulator rollouts),
+Starts  states the network + filter really visit on the fold's TRAINING paths (simulator rollouts;
+        with UGV_AUG=1 the synthetic paths as well),
         half of them perturbed (e_y +- 5 cm, e_psi +- 0.03 rad std) so recovery is trained as well.
 Loss    J_rl / J_rl,0 + LAMBDA * J_im / J_im,0
           J_rl  the tuned MPC's own stage cost for the fold (q_y e_y^2 + q_psi e_psi^2 + q_v (v_c - v_ref)^2
@@ -179,7 +180,7 @@ def drive_with_filter(pol, drive, test, cal, t_max=None):
         return safe(P_, X, info)
 
     P = sim.Path(drive)
-    log = sim.run(P, im.plant(drive, cal), ctrl, t_max=t_max, abort_ey=im.ABORT_EY)
+    log = sim.run(P, im.plant(drive, cal, test), ctrl, t_max=t_max, abort_ey=im.ABORT_EY)
     aborted = bool(log.get("aborted", pd.Series(False)).fillna(False).any())
     full = t_max is None
     res = dict(drive=drive, completed=(bool(log.s.iloc[-1] >= P.length - 0.5) or not full) and not aborted,
@@ -203,7 +204,7 @@ def imitation_data(test):
     F, U = dfm.all_previous_data(test)
     fold = im.fold_name(test)
     for r in range(2, dfm.ROUNDS + 2):
-        for d in im.train_drives(test):
+        for d in im.train_paths(test):
             z = np.load(os.path.join(dfm.DATA, fold, f"r{r}_{d}.npz"))
             F, U = np.vstack([F, z["F"]]), np.vstack([U, z["U"]])
     return torch.tensor(F), torch.tensor(U)
@@ -226,10 +227,11 @@ def run_fold(args):
     fold = im.fold_name(test)
     model = im.controller_model(test, cal)
     W = dict(mpc.WEIGHTS, **teacher.weights(fold))
-    drives = im.train_drives(test)
+    drives = im.train_paths(test)              # starts for the gradient steps (real + synthetic with UGV_AUG=1)
+    sel_drives = im.train_drives(test)         # selection metric: the real training drives only (as registered)
     paths = {d: sim.Path(d) for d in drives}
     TPs = {d: TorchPath(paths[d]) for d in drives}
-    plants = {d: im.plant(d, cal) for d in drives}
+    plants = {d: im.plant(d, cal, test) for d in drives}
     Fim, Uim = imitation_data(test)
 
     pol0 = policy.Policy.load(os.path.join(MODELS, f"dagger_filter_{fold}_r4.json"))
@@ -243,10 +245,13 @@ def run_fold(args):
             res, st = drive_with_filter(pol, d, test, cal, t_max=cfg["t_max"])
             res.update(fold=fold, candidate=k)
             res_all.append(res); states[d] = st
-        ok = all(r["completed"] and r["corridor_violation_pct"] == 0 for r in res_all)
-        sel = dict(fold=fold, candidate=k, admissible=ok, score=max(r["max_ey"] for r in res_all),
-                   **{f"max_ey_{r['drive'][:2]}": r["max_ey"] for r in res_all},
-                   **{f"modified_{r['drive'][:2]}": r["filter_modified_pct"] for r in res_all})
+        real = [r for r in res_all if r["drive"] in sel_drives]
+        ok = all(r["completed"] and r["corridor_violation_pct"] == 0 for r in real)
+        sel = dict(fold=fold, candidate=k, admissible=ok, score=max(r["max_ey"] for r in real),
+                   **{f"max_ey_{r['drive'][:2]}": r["max_ey"] for r in real},
+                   **{f"modified_{r['drive'][:2]}": r["filter_modified_pct"] for r in real},
+                   synth_max_ey=max([r["max_ey"] for r in res_all if r["drive"] not in sel_drives], default=np.nan),
+                   synth_completed=all(r["completed"] for r in res_all if r["drive"] not in sel_drives))
         selection.append(sel)
         print(f"[{fold}] candidate k{k}: admissible {ok}, worst training max |e_y| {sel['score']:.4f} m", flush=True)
         return states
@@ -337,7 +342,7 @@ def check():
         b = net(torch.tensor(f), torch.tensor(f[:, policy.UPREV])).numpy()
     print(f"check 1 network: max |numpy - torch| = {np.abs(a - b).max():.2e}")
 
-    P, robot = sim.Path(drive), im.plant(drive, cal)
+    P, robot = sim.Path(drive), im.plant(drive, cal, test)
     i = np.flatnonzero(np.abs(P.kappa) > 0.3)[0]
     s0 = max(P.s[i] - 6.0, 0)
     X0 = P.offset_pose(s0, 0.1); X0[3] = 1.4

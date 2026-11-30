@@ -71,7 +71,7 @@ def filtered_rollout(pol, drive, test, cal, t_max):
         feats.append(f)
         return safe(P_, X, info)                           # network -> filter -> robot
 
-    log = sim.run(sim.Path(drive), im.plant(drive, cal), ctrl, t_max=t_max, abort_ey=im.ABORT_EY)
+    log = sim.run(sim.Path(drive), im.plant(drive, cal, test), ctrl, t_max=t_max, abort_ey=im.ABORT_EY)
     return np.array(feats), np.array(labels), log, filt.summary()
 
 
@@ -80,7 +80,7 @@ def all_previous_data(test):
     F, U = im.load_data(test)
     fold = im.fold_name(test)
     for r in range(1, dagger.ROUNDS + 1):
-        for d in im.train_drives(test):
+        for d in im.train_paths(test):
             z = np.load(os.path.join(dagger.DATA, fold, f"r{r}_{d}.npz"))
             F, U = np.vstack([F, z["F"]]), np.vstack([U, z["U"]])
     return F, U
@@ -119,7 +119,7 @@ def run_fold(args):
     pol.save(os.path.join(cfg["models"], f"dagger_filter_{fold}_r1.json"))
     evaluate_both(pol, test, cal, 1, len(F_all), rows, drives)
     for r in range(2, cfg["rounds"] + 2):
-        for drive in im.train_drives(test):
+        for drive in im.train_paths(test):
             path = os.path.join(cfg["data"], fold, f"r{r}_{drive}.npz")
             if os.path.exists(path):
                 z = np.load(path); F, U = z["F"], z["U"]
