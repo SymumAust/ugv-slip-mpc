@@ -64,7 +64,10 @@ RHO_CORR = 1e4         # corridor penalty
 NOISE = (0.05, 0.03)   # std of the start perturbation on e_y (m), e_psi (rad)
 SUB = int(round(sim.DT_CTRL / sim.DT_SIM))
 TIE_M = 0.005
-OUT = teacher.tag("results/rl")
+# 2026-11-30: RL uses 48 synthetic paths (synth_00..47) and alternates real / synthetic starts; outputs
+# carry "_s48" so the first RL run (12 synthetic paths, results/rl_tuned_aug) stays for comparison
+RL_TAG = "s48"
+OUT = teacher.tag("results/rl") + f"_{RL_TAG}"
 MODELS = im.MODELS
 L = sim.LIMITS
 RATE = torch.tensor(policy.RATE, dtype=torch.float64)
@@ -231,7 +234,9 @@ def run_fold(args):
     fold = im.fold_name(test)
     model = im.controller_model(test, cal)
     W = dict(mpc.WEIGHTS, **teacher.weights(fold))
-    drives = im.train_paths(test)              # starts for the gradient steps (real + synthetic with UGV_AUG=1)
+    real_drives = im.train_drives(test)
+    synth_drives = list(im.SYNTH_RL) if teacher.AUG else []
+    drives = real_drives + synth_drives        # starts for the gradient steps
     val_paths = list(im.VAL)[: cfg.get("n_val", len(im.VAL))]   # selection: the synthetic validation paths
     paths = {d: sim.Path(d) for d in drives}
     TPs = {d: TorchPath(paths[d]) for d in drives}
@@ -263,13 +268,13 @@ def run_fold(args):
               f"{sel['val_paths_over_0p1']} paths over 0.1 m | training worst {sel['train_worst_max_ey']:.3f} m", flush=True)
         return states
 
-    pol0.save(os.path.join(cfg["models"], f"rl_{fold}_k0.json"))
+    pol0.save(os.path.join(cfg["models"], f"rl{RL_TAG}_{fold}_k0.json"))
     states = evaluate_candidate(0, pol0)
 
     # normalisers: the starting network's own losses on a fixed batch
     with torch.no_grad():
         j0 = []
-        for d in drives:
+        for d in real_drives + synth_drives[:12]:
             z, up = sample_starts(states[d], paths[d], np.random.default_rng(1), BATCH)
             j0.append(float(rollout_cost(net, TPs[d], z, up, plants[d].a, plants[d].b, im.TAU, W, mpc.V_REF,
                                          cfg["horizon"])))
@@ -279,7 +284,11 @@ def run_fold(args):
 
     for k in range(1, cfg["outer"] + 1):
         for it in range(cfg["iters"]):
-            d = drives[it % len(drives)]
+            # alternate: even steps a real training drive, odd steps a random synthetic path
+            if it % 2 == 0 or not synth_drives:
+                d = real_drives[(it // 2) % len(real_drives)]
+            else:
+                d = synth_drives[rng.integers(len(synth_drives))]
             z, up = sample_starts(states[d], paths[d], rng, cfg["batch"])
             jrl = rollout_cost(net, TPs[d], z, up, plants[d].a, plants[d].b, im.TAU, W, mpc.V_REF, cfg["horizon"])
             jim = imitation_loss(net, Fim, Uim, torch.from_numpy(rng.integers(0, len(Fim), 1024)))
@@ -294,7 +303,7 @@ def run_fold(args):
                 print(f"[{fold}] round {k} iter {it:3d}: loss {float(loss.detach()):.4f}  J_rl/J_rl0 {float(jrl.detach()) / J_RL0:.4f}  "
                       f"J_im/J_im0 {float(jim.detach()) / J_IM0:.4f}", flush=True)
         pol = net.to_policy()
-        pol.save(os.path.join(cfg["models"], f"rl_{fold}_k{k}.json"))
+        pol.save(os.path.join(cfg["models"], f"rl{RL_TAG}_{fold}_k{k}.json"))
         states = evaluate_candidate(k, pol)
 
     sel = pd.DataFrame(selection)
@@ -306,7 +315,7 @@ def run_fold(args):
     rows = []
     eval_drives = [(test, "test drive")] + ([] if cfg.get("smoke") else [(e, "extra path") for e in im.EXTRA])
     for label, kk in (("start", 0), ("rl_chosen", chosen)):
-        pol = policy.Policy.load(os.path.join(cfg["models"], f"rl_{fold}_k{kk}.json"))
+        pol = policy.Policy.load(os.path.join(cfg["models"], f"rl{RL_TAG}_{fold}_k{kk}.json"))
         for drive, role in eval_drives:
             for name in ("network", "network+filter"):
                 filt = dfm.make_filter(test, cal)

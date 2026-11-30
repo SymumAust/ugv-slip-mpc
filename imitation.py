@@ -38,6 +38,7 @@ def fold_name(test):
 
 
 SYNTH = tuple(f"synth_{i:02d}" for i in range(12))      # synth_paths.py: training (used only if UGV_AUG=1)
+SYNTH_RL = tuple(f"synth_{i:02d}" for i in range(48))  # synth_paths.py: RL fine-tuning starts (00-11 = SYNTH)
 VAL = tuple(f"val_{i:02d}" for i in range(16))           # synth_paths.py: validation (model selection only)
 
 

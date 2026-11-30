@@ -6,6 +6,7 @@
 #   ./rerun_all.sh current    extra: the current-teacher pipeline, for the teacher comparison (~3 h)
 #   ./rerun_all.sh aug        the tuned-teacher pipeline with synthetic training paths (~6-8 h)
 #   ./rerun_all.sh rl         choose the round on the validation paths, then RL fine-tuning (~1 h)
+#   ./rerun_all.sh rl48       RL fine-tuning with 48 synthetic training paths (~1-1.5 h)
 #
 # Resumable: every finished stage leaves a stamp in .stamps/ and is skipped next time; a stage that
 # was interrupted starts again (tune_mpc and the data collection inside a stage reuse finished runs).
@@ -62,6 +63,11 @@ elif [ "$1" = "rl" ]; then
   stage 31_validate     tuned_aug python validate.py
   stage 32_rl           tuned_aug python rl_finetune.py
   echo "validation and RL complete"
+elif [ "$1" = "rl48" ]; then
+  [ -f .stamps/31_validate ] || { echo "run the rl stages first"; exit 1; }
+  stage 40_synth48      python synth_paths.py
+  stage 41_rl48         tuned_aug python rl_finetune.py
+  echo "RL with 48 synthetic paths complete"
 else
-  echo "usage: ./rerun_all.sh [core|current|aug|rl]"; exit 1
+  echo "usage: ./rerun_all.sh [core|current|aug|rl|rl48]"; exit 1
 fi

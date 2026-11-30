@@ -21,7 +21,8 @@ Each path alternates row, manoeuvre, row, ... until it is at least LENGTH_M long
 Geometry is built from kappa(s), integrated to x, y, then passed through paths.arclength_geometry,
 so s, psi and kappa are computed exactly like the real paths.
 
-    python synth_paths.py      -> data/paths/synth_00..11.csv (training), val_00..15.csv (validation),
+    python synth_paths.py      -> data/paths/synth_00..47.csv (training: 00-11 for DAgger, all 48 for RL),
+                                  val_00..15.csv (validation),
                                   results/paths/synth.png, val.png
 """
 import os
@@ -43,6 +44,10 @@ S_ANGLE_DEG = (20.0, 60.0)
 S_RADIUS_M = (1.0, 4.0)
 RAMP_M = (1.0, 3.0)
 NAMES = [f"synth_{i:02d}" for i in range(N_PATHS)]
+# RL fine-tuning gets more geometry from the same generator and seed: the first 12 are exactly the
+# DAgger training paths above, synth_12..47 continue the same random sequence (added 2026-11-30)
+N_RL = 48
+NAMES_RL = [f"synth_{i:02d}" for i in range(N_RL)]
 # a separate VALIDATION set from the same generator with its own seed: never in any training data, used
 # only to choose among candidate networks (DAgger rounds, RL candidates); see validate.py
 N_VAL = 16
@@ -155,7 +160,7 @@ def write_set(names, seed, tag, title):
 
 
 def main():
-    write_set(NAMES, SEED, "synth", "Synthetic TRAINING paths")
+    write_set(NAMES_RL, SEED, "synth", "Synthetic TRAINING paths (00-11: DAgger + RL; 12-47: RL only)")
     write_set(VAL_NAMES, VAL_SEED, "val", "Synthetic VALIDATION paths (never trained on; model selection only)")
 
 

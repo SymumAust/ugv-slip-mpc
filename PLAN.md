@@ -155,3 +155,9 @@ Fix: a fixed **validation set** `val_00..15` (`synth_paths.py`, seed 777: the sa
 It chooses (1) the filter-DAgger round per fold (replacing "always round 4") and (2) the RL candidate (replacing "worst training-drive max |e_y|"). The RL fine-tuning starts from the round chosen in (1).
 
 **Disclosure:** this amendment was made *after* seeing round 4 fail on extra path 01. The report shows both "last round" and "validation-selected" results for every fold. The test drives and paths 01, 03 are never used by the rule.
+
+**2026-11-30, RL with 48 synthetic training paths (decided on validation evidence only).** The first RL run cut the mean validation max |e_y| by 20–31 %. Two or three of the 16 validation paths still exceed 0.1 m in every fold, and they are the same paths in all folds (val_00, val_04, val_05). The tuned MPC drives all 16 validation paths at ≤ 0.045 m, so this is a network gap, not a hard path. The failures sit in the sharpest turns (|kappa| ≈ 1.0) and in an S-bend whose dkappa/ds (1.53) exceeds the training maximum (0.99). Only 3 of the 12 training paths reach |kappa| ≥ 0.95.
+
+The same generator, with the same seed continued, now gives 48 training paths (8.3 km): synth_00..11 are unchanged (identical files) and synth_12..47 are new; 12 of the 48 reach |kappa| ≥ 0.95. They are used only by RL. DAgger data and the validation set are unchanged.
+
+RL now alternates its gradient steps: real training drive, random synthetic path, real, and so on. The starting round, the validation selection rule and all other settings are unchanged. Outputs carry `_s48` (`results/rl_tuned_aug_s48`, `models_tuned_aug/rls48_*`), so the first RL run stays for comparison. This decision used validation results only. Disclosure: RL test results had already been looked at.

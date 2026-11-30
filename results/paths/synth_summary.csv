@@ -11,3 +11,39 @@ synth_08,170.2,uturn uturn sbend uturn,0.732,0.755,0.455
 synth_09,177.4,uturn transit uturn,0.682,0.795,0.755
 synth_10,164.6,uturn transit uturn uturn,0.54,0.991,0.971
 synth_11,172.2,uturn transit sbend,0.647,0.722,0.414
+synth_12,161.4,transit uturn sbend,0.645,0.943,0.926
+synth_13,178.3,transit uturn transit,0.54,0.944,0.791
+synth_14,185.6,sbend sbend transit uturn,0.704,0.606,0.833
+synth_15,171.3,sbend transit transit,0.602,0.996,0.876
+synth_16,170.5,transit sbend sbend uturn,0.632,0.733,0.478
+synth_17,155.6,uturn uturn transit uturn,0.639,0.719,0.666
+synth_18,171.1,uturn uturn transit uturn,0.571,0.491,0.461
+synth_19,149.9,sbend uturn uturn transit,0.611,0.793,0.674
+synth_20,165.7,transit uturn uturn,0.606,1.042,0.975
+synth_21,161.9,sbend uturn uturn transit,0.675,0.579,0.4
+synth_22,203.1,uturn uturn sbend transit,0.627,0.954,0.782
+synth_23,173.8,transit uturn transit,0.57,0.64,0.316
+synth_24,150.3,uturn uturn uturn,0.718,0.373,0.22
+synth_25,167.7,transit transit uturn,0.546,0.988,0.86
+synth_26,177.2,uturn uturn uturn transit,0.589,0.713,0.401
+synth_27,158.3,transit transit,0.537,0.936,0.749
+synth_28,150.4,uturn uturn sbend,0.796,0.55,0.506
+synth_29,193.4,uturn sbend transit,0.707,0.893,0.682
+synth_30,180.6,transit sbend sbend uturn,0.771,0.624,0.637
+synth_31,196.0,transit transit transit,0.408,1.004,0.889
+synth_32,190.1,uturn uturn transit,0.675,0.905,0.692
+synth_33,155.7,sbend transit sbend,0.755,1.047,0.99
+synth_34,171.6,transit uturn sbend,0.652,0.971,0.823
+synth_35,180.3,transit sbend transit,0.627,0.686,0.441
+synth_36,167.8,uturn transit uturn,0.574,0.703,0.392
+synth_37,153.4,uturn sbend uturn sbend,0.724,0.412,0.304
+synth_38,160.0,uturn uturn uturn,0.77,0.996,0.875
+synth_39,181.8,uturn uturn uturn transit,0.635,0.837,0.577
+synth_40,163.9,uturn uturn uturn uturn,0.693,0.676,0.359
+synth_41,187.7,transit transit sbend,0.548,0.484,0.418
+synth_42,222.8,uturn sbend sbend transit transit,0.544,0.747,0.809
+synth_43,155.8,uturn sbend uturn uturn,0.793,1.01,0.903
+synth_44,162.6,transit uturn uturn,0.586,0.615,0.466
+synth_45,185.7,sbend uturn sbend uturn,0.78,0.797,0.515
+synth_46,187.8,sbend sbend sbend uturn uturn,0.819,0.728,1.194
+synth_47,167.4,uturn transit sbend,0.743,0.533,0.245
