@@ -37,7 +37,8 @@ def fold_name(test):
     return f"test_{test}"
 
 
-SYNTH = tuple(f"synth_{i:02d}" for i in range(12))      # synthetic_paths.py (used only if UGV_AUG=1)
+SYNTH = tuple(f"synth_{i:02d}" for i in range(12))      # synth_paths.py: training (used only if UGV_AUG=1)
+VAL = tuple(f"val_{i:02d}" for i in range(16))           # synth_paths.py: validation (model selection only)
 
 
 def train_drives(test):
@@ -52,7 +53,7 @@ def train_paths(test):
 def plant(drive, cal, test=None):
     """Robot for a path. Real drive: its own calibration (or 'all' for 01, 03). Synthetic path: the
     calibration of one of the fold's training drives (alternating), never one that saw the test drive."""
-    if drive.startswith("synth"):
+    if drive.startswith(("synth", "val")):
         if test is None:
             raise ValueError("a synthetic path needs the fold (test drive) to choose its plant")
         tr = train_drives(test)

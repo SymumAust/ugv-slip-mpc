@@ -143,3 +143,15 @@ None of these thresholds was tuned to make the synthetic case pass. The syntheti
 - clothoid ramps: 1–3 m.
 
 The synthetic paths are built with the same arc-length/kappa code as the real paths. The plant on a synthetic path is the calibration of one of the fold's training drives (alternating), never the 'all' calibration. They are used only for training data: BC, DAgger, filter-DAgger, and RL starts. Evaluation and round/selection rules are unchanged, and RL selection still uses the real training drives only. **Declared now:** the augmented pipeline (`*_tuned_aug`) is the final method. The non-augmented tuned pipeline is reported as the ablation "without synthetic paths". Disclosure for the report: the need for augmentation was noticed on held-out extra paths (01, 03), so those two paths are no longer fully untouched by design decisions. The test drives of the folds were not involved in this decision.
+
+**2026-11-30, model selection on synthetic validation paths (amends the "last round" rule; disclosed).** With synthetic training paths, the round-4 network of fold 02 developed a growing oscillation after the first headland U-turn of extra path 01 (0.67 m with the filter, 1416 s vs 1068 s). Round 3 had 0.03 m there. All rounds track their own training paths equally well (real ≈ 0.026 m, synthetic ≈ 0.04 m), so a training-path criterion cannot see this. An exploratory check on 16 unseen synthetic paths (seed 777) did show it: per fold and round, 3–7 of 16 paths had max |e_y| > 0.1 m.
+
+Fix: a fixed **validation set** `val_00..15` (`synth_paths.py`, seed 777: the same paths as the exploratory check, 2.74 km, 59 manoeuvres). It is never trained on and is used only for choosing among candidates. Rule (`validate.py`):
+- every candidate drives all 16 paths with the filter;
+- admissible: all completed and 0 % corridor violations;
+- score: mean of max |e_y| over the 16 paths;
+- tie within 0.005 m: the earlier candidate.
+
+It chooses (1) the filter-DAgger round per fold (replacing "always round 4") and (2) the RL candidate (replacing "worst training-drive max |e_y|"). The RL fine-tuning starts from the round chosen in (1).
+
+**Disclosure:** this amendment was made *after* seeing round 4 fail on extra path 01. The report shows both "last round" and "validation-selected" results for every fold. The test drives and paths 01, 03 are never used by the rule.

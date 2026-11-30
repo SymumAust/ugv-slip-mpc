@@ -21,7 +21,8 @@ Each path alternates row, manoeuvre, row, ... until it is at least LENGTH_M long
 Geometry is built from kappa(s), integrated to x, y, then passed through paths.arclength_geometry,
 so s, psi and kappa are computed exactly like the real paths.
 
-    python synth_paths.py      -> data/paths/synth_00.csv ... synth_11.csv, results/paths/synth.png
+    python synth_paths.py      -> data/paths/synth_00..11.csv (training), val_00..15.csv (validation),
+                                  results/paths/synth.png, val.png
 """
 import os
 
@@ -42,6 +43,11 @@ S_ANGLE_DEG = (20.0, 60.0)
 S_RADIUS_M = (1.0, 4.0)
 RAMP_M = (1.0, 3.0)
 NAMES = [f"synth_{i:02d}" for i in range(N_PATHS)]
+# a separate VALIDATION set from the same generator with its own seed: never in any training data, used
+# only to choose among candidate networks (DAgger rounds, RL candidates); see validate.py
+N_VAL = 16
+VAL_SEED = 777
+VAL_NAMES = [f"val_{i:02d}" for i in range(N_VAL)]
 
 
 def arc(kappa, angle, ramp):
@@ -107,12 +113,12 @@ def build(rng):
     return df, kinds
 
 
-def main():
-    rng = np.random.default_rng(SEED)
+def write_set(names, seed, tag, title):
+    rng = np.random.default_rng(seed)
     os.makedirs(paths.OUT_PATHS, exist_ok=True)
     os.makedirs(paths.OUT_RES, exist_ok=True)
     rows, dfs = [], {}
-    for name in NAMES:
+    for name in names:
         df, kinds = build(rng)
         df.to_csv(os.path.join(paths.OUT_PATHS, f"{name}.csv"), index=False)
         dfs[name] = df
@@ -122,14 +128,17 @@ def main():
                          kappa_abs_max=round(float(df.kappa.abs().max()), 3),
                          dkappa_ds_abs_max=round(float(np.abs(dk).max()), 3)))
     summ = pd.DataFrame(rows)
-    summ.to_csv(os.path.join(paths.OUT_RES, "synth_summary.csv"), index=False)
+    summ.to_csv(os.path.join(paths.OUT_RES, f"{tag}_summary.csv"), index=False)
+    print(f"{title}:")
     print(summ.to_string(index=False))
-    print(f"total {summ.length_m.sum():.0f} m, {sum(len(r['manoeuvres'].split()) for r in rows)} manoeuvres")
+    print(f"total {summ.length_m.sum():.0f} m, {sum(len(r['manoeuvres'].split()) for r in rows)} manoeuvres\n")
 
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, axs = plt.subplots(3, 4, figsize=(16, 11))
+    ncol = 4
+    nrow = int(np.ceil(len(dfs) / ncol))
+    fig, axs = plt.subplots(nrow, ncol, figsize=(16, 3.7 * nrow))
     for ax, (name, df) in zip(axs.ravel(), dfs.items()):
         r = df.seg == "row"
         ax.plot(df.x, df.y, color="0.8", lw=4)
@@ -138,9 +147,16 @@ def main():
         ax.plot(df.x.iloc[0], df.y.iloc[0], "ko", ms=4)
         ax.set_aspect("equal"); ax.set_title(f"{name}  ({df.s.iloc[-1]:.0f} m, max|κ| {df.kappa.abs().max():.2f})", fontsize=9)
         ax.grid(alpha=0.3)
-    axs[0, 0].legend(fontsize=8)
-    fig.suptitle("Synthetic training paths (rows blue, turns red; black dot = start)")
-    fig.tight_layout(); fig.savefig(os.path.join(paths.OUT_RES, "synth.png"), dpi=100); plt.close(fig)
+    for ax in axs.ravel()[len(dfs):]:
+        ax.axis("off")
+    axs.ravel()[0].legend(fontsize=8)
+    fig.suptitle(f"{title} (rows blue, turns red; black dot = start)")
+    fig.tight_layout(); fig.savefig(os.path.join(paths.OUT_RES, f"{tag}.png"), dpi=100); plt.close(fig)
+
+
+def main():
+    write_set(NAMES, SEED, "synth", "Synthetic TRAINING paths")
+    write_set(VAL_NAMES, VAL_SEED, "val", "Synthetic VALIDATION paths (never trained on; model selection only)")
 
 
 if __name__ == "__main__":
