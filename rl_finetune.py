@@ -20,10 +20,12 @@ Loss    J_rl / J_rl,0 + LAMBDA * J_im / J_im,0
           both normalised by their values for the starting network (scale-free)
 Rounds  OUTER rounds x ITERS gradient steps; after each round the network + filter drive both training
         drives in the simulator: new starts, and the selection metric.
-Select  (fixed before any run) candidates: the start network and the network after each round.
-        Admissible: both training drives completed with 0 corridor violations (network + filter).
-        Score: worst max |e_y| over the two training drives. Tie within 0.005 m: the earlier candidate.
-        The test drive and the extra paths are never used for the choice.
+Start   the filter-DAgger round chosen per fold on the validation paths (validate.py, chosen.json).
+Select  candidates: the start network and the network after each round, chosen with validate.py's rule
+        on the 16 synthetic VALIDATION paths (network + filter: all completed with 0 corridor violations;
+        smallest mean max |e_y|; tie within 0.005 m -> the earlier candidate). Amended 2026-11-30 (PLAN.md):
+        the training drives cannot show closed-loop instability on unseen geometry. The test drive and
+        the extra paths are never used for the choice.
 Report  chosen network vs start network vs tuned MPC on the test drive and extra paths 01, 03,
         network alone and network + filter.
 
@@ -36,6 +38,7 @@ import os
 os.environ.setdefault("UGV_TEACHER", "tuned")
 
 import argparse
+import json
 from multiprocessing import Pool
 
 import numpy as np
@@ -49,6 +52,7 @@ import policy
 import safety_filter as sfm
 import sim
 import teacher
+import validate
 
 H = 40                 # rollout length (steps of 0.1 s) -> 4 s
 BATCH = 128
@@ -228,32 +232,35 @@ def run_fold(args):
     model = im.controller_model(test, cal)
     W = dict(mpc.WEIGHTS, **teacher.weights(fold))
     drives = im.train_paths(test)              # starts for the gradient steps (real + synthetic with UGV_AUG=1)
-    sel_drives = im.train_drives(test)         # selection metric: the real training drives only (as registered)
+    val_paths = list(im.VAL)[: cfg.get("n_val", len(im.VAL))]   # selection: the synthetic validation paths
     paths = {d: sim.Path(d) for d in drives}
     TPs = {d: TorchPath(paths[d]) for d in drives}
     plants = {d: im.plant(d, cal, test) for d in drives}
     Fim, Uim = imitation_data(test)
 
-    pol0 = policy.Policy.load(os.path.join(MODELS, f"dagger_filter_{fold}_r4.json"))
+    start_round = cfg["start_rounds"][fold]   # the filter-DAgger round chosen on the validation paths
+    pol0 = policy.Policy.load(os.path.join(MODELS, f"dagger_filter_{fold}_r{start_round}.json"))
     net = TorchPolicy(pol0)
     opt = torch.optim.Adam(net.parameters(), lr=LR)
     progress, selection = [], []
 
     def evaluate_candidate(k, pol):
-        res_all, states = [], {}
+        """Training paths with the filter: the next starts. Validation paths with the filter: the selection score."""
+        states, train_max = {}, []
         for d in drives:
             res, st = drive_with_filter(pol, d, test, cal, t_max=cfg["t_max"])
-            res.update(fold=fold, candidate=k)
-            res_all.append(res); states[d] = st
-        real = [r for r in res_all if r["drive"] in sel_drives]
-        ok = all(r["completed"] and r["corridor_violation_pct"] == 0 for r in real)
-        sel = dict(fold=fold, candidate=k, admissible=ok, score=max(r["max_ey"] for r in real),
-                   **{f"max_ey_{r['drive'][:2]}": r["max_ey"] for r in real},
-                   **{f"modified_{r['drive'][:2]}": r["filter_modified_pct"] for r in real},
-                   synth_max_ey=max([r["max_ey"] for r in res_all if r["drive"] not in sel_drives], default=np.nan),
-                   synth_completed=all(r["completed"] for r in res_all if r["drive"] not in sel_drives))
+            states[d] = st
+            train_max.append(res["max_ey"])
+        vrows = [validate.run_one(pol, v, test, cal, True) for v in val_paths]
+        ok, n_ok, sc = validate.score(vrows)
+        sel = dict(fold=fold, candidate=k, start_round=start_round, admissible=ok, n_completed=n_ok, score=round(sc, 4),
+                   val_worst_max_ey=max(r["max_ey"] for r in vrows),
+                   val_paths_over_0p1=sum(r["max_ey"] > 0.1 for r in vrows),
+                   train_worst_max_ey=max(train_max))
         selection.append(sel)
-        print(f"[{fold}] candidate k{k}: admissible {ok}, worst training max |e_y| {sel['score']:.4f} m", flush=True)
+        print(f"[{fold}] candidate k{k}: validation admissible {ok} ({n_ok}/{len(vrows)} completed), "
+              f"mean max |e_y| {sc:.4f} m, worst {sel['val_worst_max_ey']:.3f} m, "
+              f"{sel['val_paths_over_0p1']} paths over 0.1 m | training worst {sel['train_worst_max_ey']:.3f} m", flush=True)
         return states
 
     pol0.save(os.path.join(cfg["models"], f"rl_{fold}_k0.json"))
@@ -291,19 +298,14 @@ def run_fold(args):
         states = evaluate_candidate(k, pol)
 
     sel = pd.DataFrame(selection)
-    adm = sel[sel.admissible]
-    if len(adm):
-        best = adm.score.min()
-        chosen = int(adm[adm.score <= best + TIE_M].candidate.min())
-    else:
-        chosen = 0
+    chosen = int(validate.choose(sel))
     sel["chosen"] = sel.candidate == chosen
     print(f"[{fold}] chosen candidate k{chosen}", flush=True)
 
     # held-out evaluation: start network (k0) and chosen network, alone and with the filter
     rows = []
     eval_drives = [(test, "test drive")] + ([] if cfg.get("smoke") else [(e, "extra path") for e in im.EXTRA])
-    for label, kk in (("start_r4", 0), ("rl_chosen", chosen)):
+    for label, kk in (("start", 0), ("rl_chosen", chosen)):
         pol = policy.Policy.load(os.path.join(cfg["models"], f"rl_{fold}_k{kk}.json"))
         for drive, role in eval_drives:
             for name in ("network", "network+filter"):
@@ -400,11 +402,16 @@ def main():
         raise SystemExit("RL fine-tuning starts from the tuned-teacher networks: run with UGV_TEACHER=tuned")
     if args.check:
         return check()
+    chosen_file = os.path.join(validate.OUT, "chosen.json")
+    if not os.path.exists(chosen_file):
+        raise SystemExit(f"{chosen_file} missing: run validate.py first (it chooses the starting round per fold)")
+    start_rounds = json.load(open(chosen_file))["chosen_round"]
     cfg = dict(outer=OUTER, iters=ITERS, batch=BATCH, horizon=H, t_max=None, models=MODELS, out=OUT,
+               start_rounds=start_rounds,
                folds=list(sim.CALIB_DRIVES), threads=max(1, (os.cpu_count() or 1) // args.workers))
     if args.smoke:
         cfg.update(outer=1, iters=20, batch=32, t_max=40.0, models="/tmp/rl_smoke_models", out="/tmp/rl_smoke",
-                   folds=["05_13D_Jackal"], smoke=True)
+                   folds=["05_13D_Jackal"], smoke=True, n_val=2)
     os.makedirs(cfg["out"], exist_ok=True)
     os.makedirs(cfg["models"], exist_ok=True)
     jobs = [(t, cfg) for t in cfg["folds"]]
