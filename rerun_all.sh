@@ -4,6 +4,7 @@
 #   ./rerun_all.sh            core:  paths, simulator and MPC tests, MPC tuning, the tuned-teacher
 #                                    pipeline (BC -> DAgger -> filter-DAgger), filter tests  (~7-8 h)
 #   ./rerun_all.sh current    extra: the current-teacher pipeline, for the teacher comparison (~3 h)
+#   ./rerun_all.sh aug        the tuned-teacher pipeline with synthetic training paths (~6-8 h)
 #
 # Resumable: every finished stage leaves a stamp in .stamps/ and is skipped next time; a stage that
 # was interrupted starts again (tune_mpc and the data collection inside a stage reuse finished runs).
@@ -22,6 +23,7 @@ stage() {
 }
 
 tuned() { UGV_TEACHER=tuned "$@"; }
+tuned_aug() { UGV_TEACHER=tuned UGV_AUG=1 "$@"; }
 
 clean() {
   # caches of the old paths must not be reused (data collection skips files that exist)
@@ -46,6 +48,13 @@ elif [ "$1" = "current" ]; then
   stage 11_current_dagger python dagger.py
   stage 12_current_dfilt  python dagger_filter.py
   echo "current-teacher re-run complete"
+elif [ "$1" = "aug" ]; then
+  [ -f .stamps/08_tuned_filter ] || { echo "run the core stages first"; exit 1; }
+  stage 20_synth_paths  python synth_paths.py
+  stage 21_aug_bc       tuned_aug python imitation.py
+  stage 22_aug_dagger   tuned_aug python dagger.py
+  stage 23_aug_dfilt    tuned_aug python dagger_filter.py
+  echo "augmented re-run complete"
 else
-  echo "usage: ./rerun_all.sh [core|current]"; exit 1
+  echo "usage: ./rerun_all.sh [core|current|aug]"; exit 1
 fi
