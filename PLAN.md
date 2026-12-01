@@ -161,3 +161,14 @@ It chooses (1) the filter-DAgger round per fold (replacing "always round 4") and
 The same generator, with the same seed continued, now gives 48 training paths (8.3 km): synth_00..11 are unchanged (identical files) and synth_12..47 are new; 12 of the 48 reach |kappa| ≥ 0.95. They are used only by RL. DAgger data and the validation set are unchanged.
 
 RL now alternates its gradient steps: real training drive, random synthetic path, real, and so on. The starting round, the validation selection rule and all other settings are unchanged. Outputs carry `_s48` (`results/rl_tuned_aug_s48`, `models_tuned_aug/rls48_*`), so the first RL run stays for comparison. This decision used validation results only. Disclosure: RL test results had already been looked at.
+
+**2026-12-02, tuning stops; final method declared; final evaluation (step 7c).** RL with 48 synthetic paths improved the validation score further: mean max |e_y| 0.081 → 0.071 (fold 02), 0.090 → 0.066 (fold 04), 0.057 → 0.052 (fold 05). The test drives and paths 01, 03 moved by ≤ 3 mm compared with the first RL run. Gains per RL round are now ~4–5 %, and 2–3 of 16 validation paths stay above 0.1 m. These are reported as a limitation (extreme synthetic turns), and no further tuning is done.
+
+**Final method:** the RL network with 48 synthetic paths, the validation-chosen candidate per fold (`results/rl_tuned_aug_s48/selection.csv`: fold 02 k3, fold 04 k3, fold 05 k2), with the safety filter.
+
+`final_eval.py` re-runs every method with the same code, plants, metrics and timing (wall time of the whole controller call):
+- **Main comparison:** 12 methods × 3 folds × (test drive, 01, 03).
+- **Robustness:** test drives with the plant changed (a, b ×0.9/1.1; τ 0.15/0.30 s; measurement noise of 2 cm, 0.01 rad, 0.02 m/s / rad/s) while every controller keeps its fold's model.
+- **Failure cases:** edge starts 0.8 m / 0.15 rad (recoverable) and 0.9 m / 0.25 rad (not recoverable), and an adversarial proposer (1.6, 1.0) with and without the filter.
+
+A new metric, `max_excess_m`, reports how far beyond the corridor a run went, so that "2 mm at the edge" and "2 m outside" are told apart.
