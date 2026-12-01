@@ -1,0 +1,17 @@
+{
+  "rl12": {
+    "test_02_13B_Jackal": 3,
+    "test_04_13D_Jackal": 2,
+    "test_05_13D_Jackal": 1
+  },
+  "rl48": {
+    "test_02_13B_Jackal": 3,
+    "test_04_13D_Jackal": 3,
+    "test_05_13D_Jackal": 2
+  },
+  "val": {
+    "test_02_13B_Jackal": 3,
+    "test_04_13D_Jackal": 4,
+    "test_05_13D_Jackal": 2
+  }
+}
