@@ -1,0 +1,277 @@
+\documentclass[conference]{IEEEtran}
+% Learning-Based Control for Mobility Systems (MO89905), KAIST, Fall 2026 -- term project report.
+% Every number in this report is generated from the repository's result files:
+%   python report/make_numbers.py   -> numbers.tex, tab_main.tex, tab_robust.tex
+%   python report/make_figures.py   -> fig_paths.pdf, fig_behaviour.pdf, fig_numbers.tex
+% Compile: pdflatex report && pdflatex report
+\usepackage{amsmath,amssymb,graphicx,booktabs,multirow}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds,shapes.geometric}
+\usepackage[most]{tcolorbox}
+\usepackage{cite}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\input{numbers}
+\input{fig_numbers}
+
+\definecolor{teach}{HTML}{2F855A}
+\definecolor{learn}{HTML}{2B6CB0}
+\definecolor{safe}{HTML}{C53030}
+\definecolor{data}{HTML}{805AD5}
+\definecolor{bad}{HTML}{C53030}
+\definecolor{hl}{HTML}{EBF4FF}
+\newcommand{\ey}{e_y}
+\newcommand{\epsi}{e_\psi}
+\newcommand{\unn}{u_{\mathrm{NN}}}
+
+\begin{document}
+
+\title{Faithful, Fast and Filtered: Learning a Tuned MPC\\for Orchard-Row Tracking of a Skid-Steer UGV}
+
+\author{\IEEEauthorblockN{[Full Name]}
+\IEEEauthorblockA{[Student ID]\\
+Learning-Based Control for Mobility Systems, KAIST, 2026\\
+Code and data: \texttt{github.com/SymumAust/ugv-slip-mpc}}}
+
+\maketitle
+
+\begin{abstract}
+A nonlinear model predictive controller (MPC) tracks orchard rows well, but it solves an optimisation problem every 0.1\,s. A neural network can imitate it a few hundred times faster, but the imitation loses the MPC's constraint handling and breaks on states it was never shown. We build, from \NRealPathKm\,km of real Clearpath Jackal drives in the CitrusFarm dataset, a leave-one-drive-out benchmark with a lag-aware skid-steer simulator. On it we combine six ingredients: a teacher MPC tuned on training drives only; a network whose output is a rate-limited \emph{change} of command; DAgger with a predictive safety filter in the loop; synthetic orchard geometry; model selection on unseen synthetic paths; and fine-tuning by back-propagating the closed-loop tracking cost through a differentiable simulator. On all 9 held-out runs (3 folds, \NPathKmMin--\NPathKmMax\,km paths) the final network with its filter finishes in the MPC's time with zero corridor and rate violations. Its row and turn RMS errors are \NFinalRowRMSmm\ and \NFinalTurnRMSmm\,mm (MPC: \NMPCRowRMSmm\ and \NMPCTurnRMSmm\,mm), and it runs \NSpeedMed$\times$ faster in median (\NFinalMed\ vs.\ \NMPCMed\,ms) and \NSpeedPnn$\times$ faster at the 99th percentile. A controlled ablation shows that each ingredient fixes a failure the previous ones leave. We also report what does not work: a learned slip residual (rejected by a pre-registered test), robustness to slower actuators and sensor noise, and progress when the filter must override a bad command.
+\end{abstract}
+
+\section{Introduction}
+Autonomous rows-and-headlands driving is the backbone of orchard robotics: spraying, scouting and harvesting all assume the vehicle stays in the alley between tree rows and turns cleanly into the next one. Model predictive control (MPC) is a natural fit because it plans with the vehicle's limits and the corridor between trees as explicit constraints. Its price is an optimisation per control step, which competes with perception on the small computers of field robots. Approximate MPC replaces the solver by a function fitted to its decisions~\cite{hertneck2018,chen2018,karg2020}. Done naively, three things break. First, plain supervised imitation drifts into states the teacher never visited (covariate shift)~\cite{ross2011} and can learn to copy its own previous command~\cite{wen2020}. Second, the network has no notion of constraints. Third, a good fit on training trajectories says little about closed-loop stability elsewhere.
+
+This report asks a concrete question on real field data: \emph{can a learned controller match a well-tuned MPC on held-out orchard drives, with no constraint violations, at a fraction of its online cost, and what does each design choice contribute?}
+
+\begin{tcolorbox}[colback=hl,colframe=learn,boxrule=0.5pt,arc=1.5pt,left=3pt,right=3pt,top=2pt,bottom=2pt,fontupper=\small]
+\textbf{Contributions.}
+(i)~A reproducible leave-one-drive-out benchmark built from five real CitrusFarm drives, with consistent arc-length reference paths, a corridor derived from the operator's driving, and a calibrated lag-aware skid-steer simulator.
+(ii)~A pipeline that turns a tuned MPC into a network $+$ safety filter: rate-feasible change output, filter-in-the-loop DAgger, synthetic orchard geometry, validation on unseen synthetic paths, and differentiable-simulation fine-tuning.
+(iii)~On held-out drives the result is within 0.5\,mm of the MPC's RMS error, with zero violations, and \NSpeedMed$\times$ faster (median). An ablation of 12 controllers attributes each gain.
+(iv)~Negative results and disclosures: the original learned-slip idea failed a pre-registered test, and three protocol amendments are reported.
+\end{tcolorbox}
+
+\section{Problem Statement}
+\subsection{Data and reference paths}
+CitrusFarm~\cite{teng2023} gives wheel odometry (50\,Hz) and RTK-GPS ground truth for a Jackal driven by a human through citrus rows. We use drives 01--05 (two fields, 13B and 13D, alley width 6.45/6.40\,m; \NRealPathKm\,km, \NRealRows\ rows in total; Fig.~\ref{fig:paths}a). The reference is the alley centre line on rows and the smoothed driven path on headland turns, joined by 4\,m blends. It is re-parameterised by its own arc length $s$, with heading $\psi_r(s)$ and curvature $\kappa(s)=d\psi_r/ds$ taken from the same geometry. The corridor half-width is $d=1.0$\,m on rows, inside the operator's largest collision-free excursion, and $2.0$\,m on headlands.
+
+\subsection{Vehicle model}
+A pre-registered feasibility study (Sec.~\ref{sec:neg}) showed that slip on these fields is a near-constant scale on the odometry commands. The plant is therefore
+\begin{equation}
+\begin{aligned}
+\dot x &= a v\cos\psi, & \dot y &= a v\sin\psi, & \dot\psi &= b\,\omega,\\
+\tau\dot v &= v_c - v, & \tau\dot\omega &= \omega_c-\omega, &&
+\end{aligned}
+\label{eq:plant}
+\end{equation}
+with $a\in[\NCalAmin,\NCalAmax]$ and $b\in[\NCalBmin,\NCalBmax]$ fitted per drive, and $\tau=0.2$\,s. It is integrated with RK4 at 20\,ms, and a command is applied every $\Delta t = 0.1$\,s. In the path frame the controller sees the lateral error $\ey$, the heading error $\epsi$, the speeds, and an 8-point preview of $\kappa$ and $d$ from 0.4 to 3.2\,m ahead. The input $u=(v_c,\omega_c)$ is limited by the data to $0\le v_c\le 1.8$\,m/s and $|\omega_c|\le1$\,rad/s, with rate limits $|\Delta v_c|\le0.17$ and $|\Delta\omega_c|\le0.10$ per step.
+
+\subsection{Task, protocol and metrics}
+\emph{Track the reference at the MPC's pace, never leave the corridor, never exceed an input or rate limit, and decide in as little time as possible.} Three calibrated drives (02, 04, 05) give three leave-one-drive-out folds. Each fold's controllers, data, tuning and model selection use only its two training drives. The simulated plant uses the held-out drive's own $(a,b)$, while every controller uses the training-fold model. A fold is evaluated on its test drive and on the uncalibrated drives 01 and 03 (\emph{extra paths}; plant from all three calibrations), which gives 9 runs. We report completion, row and turn max and RMS of $|\ey|$, the share of steps outside the corridor and the largest excursion beyond it, rate-limit violations, travel time relative to the MPC, and the wall-clock time of the whole controller call (median and 99th percentile, single-threaded Python~3.12 calls on one desktop PC, measured while four runs shared it).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_paths.pdf}
+\caption{Reference geometry. (a) One of the five real paths. (b) Synthetic training paths and a validation path. They come from one generator whose ranges are fixed from the robot's limits and generic orchard layouts, not from any test path.}
+\label{fig:paths}
+\end{figure}
+
+\section{Proposed Approach}
+Fig.~\ref{fig:method} shows the whole method: an offline chain that produces one small network per fold, and an online loop of the network and a safety filter.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=11mm, inner sep=2pt, line width=0.55pt, text width=22mm},
+  dat/.style={box, draw=data, fill=data!8},
+  tch/.style={box, draw=teach, fill=teach!9},
+  lrn/.style={box, draw=learn, fill=learn!8},
+  sfe/.style={box, draw=safe, fill=safe!8},
+  gry/.style={box, draw=black!55, fill=black!3},
+  arr/.style={-{Latex[length=1.8mm]}, line width=0.6pt, draw=black!70},
+  lab/.style={font=\scriptsize\itshape, text=black!60, inner sep=1pt}]
+% ---------------- offline chain (x positions in cm)
+\node[dat] (data) at (0,0) {\textbf{CitrusFarm}\\5 real drives,\\arc-length paths};
+\node[tch] (mpc)  at (3.05,0) {\textbf{Teacher MPC}\\$N{=}20$, IPOPT, tuned\\on training drives};
+\node[lrn] (dag)  at (6.10,0) {\textbf{Filter-in-the-loop}\\\textbf{DAgger}: change\\output, 5\,+\,3 rounds};
+\node[lrn] (val)  at (9.15,0) {\textbf{Validation}\\\textbf{selection}: 16 unseen\\synthetic paths};
+\node[lrn] (rl)   at (12.20,0) {\textbf{Differentiable-}\\\textbf{sim fine-tuning}:\\4\,s cost\,+\,imitation};
+\node[gry, text width=17mm] (net) at (15.05,0) {\textbf{Network}\\$24\!\to\!64\!\to\!64\!\to\!2$};
+\node[dat] (syn) at (0,-1.55) {\textbf{Synthetic paths}\\\NSynRLN\ train, \NValN\ val.};
+\draw[arr] (data) -- (mpc);
+\draw[arr] (mpc) -- (dag);
+\draw[arr] (dag) -- (val);
+\draw[arr] (val) -- (rl);
+\draw[arr] (rl) -- (net);
+\draw[line width=0.6pt, draw=black!70] (syn.east) -- (12.20,-1.55);
+\draw[arr] (6.10,-1.55) -- (dag.south);
+\draw[arr, dashed] (9.15,-1.55) -- (val.south);
+\draw[arr] (12.20,-1.55) -- (rl.south);
+\node[lab, above] at (3.9,-1.55) {train / validation geometry};
+\begin{scope}[on background layer]
+\node[draw=black!25, dashed, rounded corners=4pt, fit=(data)(syn)(net), inner sep=2.2mm] (off) {};
+\end{scope}
+\node[lab, anchor=north east] at ($(off.north east)+(-0.1,-0.06)$) {offline, once per fold};
+% ---------------- online loop
+\node[gry, text width=24mm] (obs) at (1.4,-3.55) {\textbf{Path frame}\\$e_y,e_\psi,v,\omega$, preview\\of $\kappa$ and $d$, $u_{k-1}$};
+\node[lrn, text width=27mm] (pol) at (5.35,-3.55) {\textbf{Network}\\$u_{\mathrm{NN}}=u_{k-1}+\mathrm{clip}(f_\theta,\pm\Delta u_{\max})$};
+\node[sfe, text width=34mm] (filt) at (9.75,-3.55) {\textbf{Predictive safety filter}\\(1) hold $u_{\mathrm{NN}}$ safe? (2) $u_{\mathrm{NN}}$ then\\backup safe? (3) else min-change QP};
+\node[gry, text width=21mm] (plant) at (14.2,-3.55) {\textbf{Skid-steer UGV}\\Eq.~\eqref{eq:plant}, every 0.1\,s};
+\draw[arr] (obs) -- node[lab, above]{$o_k$} (pol);
+\draw[arr] (pol) -- (filt);
+\draw[arr] (filt) -- node[lab, above]{$u_k$} (plant);
+\draw[arr] (plant.south) -- ++(0,-0.35) -| node[lab, pos=0.12, below]{measured state} (obs.south);
+\begin{scope}[on background layer]
+\node[draw=black!25, dashed, rounded corners=4pt, fit=(obs)(plant), inner sep=2.2mm, yshift=-2.5mm, minimum height=21mm] (on) {};
+\end{scope}
+\node[lab, anchor=north east] at ($(on.north east)+(-0.1,-0.06)$) {online, every 0.1\,s};
+\end{tikzpicture}
+\caption{Method. Offline, per fold: a teacher MPC tuned on the fold's training drives labels states that a rate-feasible network visits \emph{while the safety filter is active}. Real and synthetic training geometry supply the states. A held-out synthetic validation set chooses the DAgger round, which then starts a fine-tuning stage that back-propagates the closed-loop tracking cost through a differentiable simulator. Online: one network evaluation and, only if needed, a small QP.}
+\label{fig:method}
+\end{figure*}
+
+\subsection{A teacher worth imitating}
+The teacher is a path-frame NMPC (CasADi~\cite{casadi} with IPOPT~\cite{ipopt}) with horizon $N=20$ (2\,s). It uses the fold's model~\eqref{eq:plant} with path-frame kinematics $\dot s = a v\cos\epsi/(1-\kappa\ey)$, $\dot e_y = a v \sin\epsi$ and $\dot e_\psi = b\omega - \kappa\dot s$, and minimises
+\begin{multline}
+\textstyle\sum_{k=0}^{N-1} q_y e_{y,k+1}^2 + q_\psi e_{\psi,k+1}^2 + q_v (v_{c,k}-v_{\mathrm{ref}})^2 + r_v\Delta v_{c,k}^2 \\[-1mm]
+\textstyle + r_\omega\Delta \omega_{c,k}^2 + \rho_1\sigma_k + \rho_2\sigma_k^2 \;+\; q^N_y e_{y,N}^2 + q^N_\psi e_{\psi,N}^2
+\label{eq:mpc}
+\end{multline}
+under hard input and rate limits and a soft corridor $|e_{y,k}|\le d_k+\sigma_k$, with $v_{\mathrm{ref}}=1.6$\,m/s. The first, hand-set weights were tuned \emph{per fold on its two training drives only}. The grid had \NTuneSets\ weight sets and \NTuneRuns\ full-path runs. A set was admissible if both drives were completed with zero violations and no more than 3\% extra time, and the score was the worst max $|\ey|$. The best $q_y$ (\NTunedQy) lies at the edge of the grid, which was widened once and is reported as such. Tuning cut the held-out max errors by a factor of \NTuneGainMin--\NTuneGainMax\ (Table~\ref{tab:main}), so the network has a strong baseline to match.
+
+\subsection{Rate-feasible network and filter-in-the-loop DAgger}
+The network ($24\!\to\!64\!\to\!64\!\to\!2$, tanh) does not output a command but a \emph{change} $\Delta u$, clipped to the rate limits, so $u_k=u_{k-1}+\mathrm{clip}(f_\theta(o_k),\pm\Delta u_{\max})$~\cite{chen2018}. Rate limits are thus satisfied by construction. The construction also removes a destabilising mismatch we observed: a command-output network breaks the rate limit on \NDaggerRateMin--\NDaggerRateMax\% of steps, and a filter that clips those steps perturbs the network's own state input $u_{k-1}$. Training starts with behaviour cloning on teacher rollouts and continues with 5 DAgger rounds~\cite{ross2011}: the network drives, and the MPC labels each visited state. Three more rounds run \emph{with the safety filter in the loop}, so the network learns from the states it actually reaches when filtered. Labels come from the teacher started from the same previous command. The aggregated set has \NImitSamplesK--\NImitSamplesKmax\,k samples per fold.
+
+\subsection{Predictive safety filter}
+Following~\cite{wabersich2021}, every step the filter checks the proposal $\unn$ over a 2\,s horizon with the fold's model, cheapest test first. (1)~If holding $\unn$ keeps the robot in the corridor, within the limits and in a terminal safe set ($|\epsi|\le0.10$\,rad, turn rate within $0.15$\,rad/s of $a v\kappa/b$), it passes unchanged. (2)~If applying $\unn$ once and then a stabilising backup law $\omega_c = a v\kappa/b - \ey - 2.5\,\epsi$ is safe, it also passes. (3)~Otherwise the filter solves, by 3 SQP iterations of a condensed QP (OSQP~\cite{osqp}), $\min \|u_0-\unn\|^2 + \epsilon\sum\|\Delta u_k\|^2 + \rho_1\sum\sigma_k + \rho_2\sum\sigma_k^2$ subject to the linearised dynamics, the input and rate limits, the slackened corridor and the terminal set. The QP output is then projected exactly onto the rate box. The guarantee holds for the nominal model only; Sec.~\ref{sec:res} tests what happens beyond it.
+
+\subsection{Geometry, selection and differentiable-simulation fine-tuning}
+\textbf{Synthetic geometry.} Two training drives contain few distinct turn shapes, and one fold failed on the tight headland U-turns of drives 01/03. A generator draws rows of 8--40\,m and manoeuvres: U-turns to a lane 3--10\,m away with radius 0.8--3\,m, headland transits of 10--35\,m, and S-bends of 20--60$^\circ$, all with 1--3\,m clothoid ramps. Its ranges come from the robot and generic orchards, not from any test path, a form of domain randomisation~\cite{tobin2017}. DAgger uses \NSynDaggerN\ such paths (\NSynDaggerKm\,km, \NSynDaggerMan\ manoeuvres); fine-tuning uses \NSynRLN\ (\NSynRLKm\,km). The plant on a synthetic path is a training drive's calibration.
+
+\textbf{Validation on unseen geometry.} Every round tracks its own training paths equally well, yet closed-loop stability varies from round to round (Fig.~\ref{fig:behaviour}b). Candidates are therefore ranked by the mean max $|\ey|$ of network\,$+$\,filter on \NValN\ further synthetic paths that are never trained on (\NValKm\,km, \NValMan\ manoeuvres).
+
+\textbf{Fine-tuning through a differentiable simulator.} Imitation never optimises the closed loop, so we write~\eqref{eq:plant} in the path frame in PyTorch~\cite{pytorch} and minimise
+\begin{equation}
+\mathcal{L}(\theta)=\frac{J_{\mathrm{RL}}(\theta)}{J_{\mathrm{RL}}(\theta_0)} + 0.5\,\frac{J_{\mathrm{IM}}(\theta)}{J_{\mathrm{IM}}(\theta_0)} .
+\label{eq:rl}
+\end{equation}
+Here $J_{\mathrm{RL}}$ is the teacher's own stage cost~\eqref{eq:mpc}, plus a stiff corridor penalty, averaged over 4\,s closed-loop rollouts. This is twice the MPC horizon, and gradients are back-propagated through the dynamics, as in analytic-gradient policy learning~\cite{xu2022}. $J_{\mathrm{IM}}$ is the imitation error on the aggregated data, which anchors the policy to the teacher. Rollouts start from states that network\,$+$\,filter visits on real and synthetic training paths, half of them perturbed (DART-style~\cite{laskey2017}). Real and synthetic starts alternate, with batches of 128, 4 rounds of 200 Adam steps and a learning rate of $10^{-4}$. The validation set picks the candidate (a tie of 5\,mm goes to the earlier candidate).
+
+\section{Own Validation}\label{sec:res}
+\begin{table*}[t]
+\centering
+\caption{All controllers on the 9 held-out runs (3 folds $\times$ test drive, extra paths 01 and 03). Max errors are the worst over the runs in cm; RMS errors are the mean over the 9 runs in mm. ``Violation'' gives the largest share of steps outside the corridor and, in brackets, the largest excursion beyond it in cm. Time is relative to the tuned MPC. Controller time is the wall clock of the whole call: median / 99th percentile in ms unless marked. A run is stopped when $|e_y|$ exceeds 3\,m, so values near 300\,cm belong to stopped runs; red counts mark methods that did not complete every run.}
+\label{tab:main}
+\setlength{\tabcolsep}{3.6pt}
+\renewcommand{\arraystretch}{1.08}
+\footnotesize
+\begin{tabular}{@{}l c c c c c c c@{}}
+\toprule
+ & & \multicolumn{2}{c}{Max $|e_y|$ (cm), row / turn} & RMS (mm) & Violation & Time & Controller \\
+\cmidrule(lr){3-4}
+Controller & Completed & Test drives & Extra paths & row / turn & \% (cm) & vs.\ MPC & time (ms) \\
+\midrule
+\csname @@input\endcsname tab_main.tex
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Main result}
+Table~\ref{tab:main} is the core result. The final network\,$+$\,filter completes all \NFinalDone\ runs with \NFinalViol\ corridor and \NFinalRateViol\ rate violations, and it finishes each run within \NTimeRatioMaxPct\% of the MPC's time. Its RMS errors (\NFinalRowRMSmm/\NFinalTurnRMSmm\,mm, row/turn) are close to the teacher's (\NMPCRowRMSmm/\NMPCTurnRMSmm\,mm): equal on turns and 0.4\,mm higher on rows. On the held-out test drives its worst error is \NFinalTestMax\,cm, against \NMPCTestMax\,cm for the MPC. On the extra paths its worst case is a single row excursion of \NFoldFivePathOne\,cm (fold 05, path 01; MPC \NFoldFivePathOneMPC\,cm), still a tenth of the 1\,m corridor. The median decision takes \NFinalMed\,ms against \NMPCMed\,ms, a factor of \NSpeedMed; at the 99th percentile it takes \NFinalPnn\,ms against \NMPCPnn\,ms. The network alone needs \NNetMed\,$\mu$s, a factor of \NSpeedNN. On these runs the filter ran its QP on at most \NFiltActiveMax\% of steps and changed the command on \NFiltModMax\% of them. Fig.~\ref{fig:behaviour}a shows the reason: through the sharpest turn of drive 05 ($|\kappa|$ peak \NKappaFive\,m$^{-1}$) the network reproduces the teacher's error and its slow-down from 1.6 to \NVminNN\,m/s (MPC: \NVminMPC\,m/s).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_behaviour.pdf}
+\caption{Closed-loop behaviour. (a) Through the sharpest turn of a held-out drive the final network tracks like the teacher MPC, including where and how much it slows down. (b) On the first headland U-turn of extra path 01, the filter-DAgger network of the last round enters a growing oscillation after the turn (up to \NUturnLast\,cm in this window, with repeated stops); the filter keeps it inside the corridor but cannot restore progress. The final network stays within \NUturnFinal\,cm. Training paths did not reveal this difference; the unseen validation paths did.}
+\label{fig:behaviour}
+\end{figure*}
+
+\subsection{What each ingredient contributes}
+Reading Table~\ref{tab:main} from top to bottom:
+\begin{enumerate}
+\item \textbf{Tuning the teacher} matters most for the ceiling. The hand-set MPC has \NTuneGainMin--\NTuneGainMax$\times$ the tuned one's max error.
+\item \textbf{Behaviour cloning} completes only \NBCDone/9 runs: the network largely repeats its previous command (the copycat problem~\cite{wen2020}) and drifts away.
+\item \textbf{DAgger} fixes the test drives but leaves the robot \NDaggerExtra\,m off the path on an extra path.
+\item \textbf{Adding the filter after training} caps that at the corridor edge (\NPosthocExtra\,m, \NPosthocExcessMM\,mm beyond the edge). The robot then rides the edge, and the QP's tail time grows to a 99th percentile of \NPosthocPnn\,ms.
+\item \textbf{Filter-in-the-loop DAgger without synthetic geometry} completes only \NNoAugDone/9 runs: one fold's network stalls at a tight U-turn that its two training drives do not contain.
+\item \textbf{Synthetic geometry} lets every run finish, but the last round oscillates on one extra path (\NLastExtra\,m; Fig.~\ref{fig:behaviour}b).
+\item \textbf{Validation selection} picks rounds \NChosenRoundA, \NChosenRoundB\ and \NChosenRoundC\ for folds 02/04/05 and reduces the worst extra-path error to \NValExtra\,m.
+\item \textbf{Differentiable-simulation fine-tuning} brings it to \NRLtwelveExtra\,m. More synthetic geometry (48 instead of 12 paths) lowers the mean validation error by a further \NMoreGeoMin--\NMoreGeoMax\%. In total, fine-tuning lowers it by \NValImpMin--\NValImpMax\% per fold (fold 02: \NValStartA\,$\to$\,\NValRLfA\,cm; fold 04: \NValStartB\,$\to$\,\NValRLfB\,cm; fold 05: \NValStartC\,$\to$\,\NValRLfC\,cm).
+\end{enumerate}
+A better network also makes the filter cheap: the 99th-percentile time falls from \NValPnn\,ms to \NFinalPnn\,ms because the QP is rarely needed.
+
+\begin{table}[t]
+\centering
+\caption{Robustness on the three test drives: worst max $|\ey|$ (cm) when the plant differs from every controller's model. All \NRobustRuns\ runs completed, with no corridor violation.}
+\label{tab:robust}
+\setlength{\tabcolsep}{6pt}
+\small
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+Plant change & Tuned MPC & Network & Network + filter \\
+\midrule
+\csname @@input\endcsname tab_robust.tex
+\bottomrule
+\end{tabular}
+\vspace{1mm}
+
+{\footnotesize Noise: std 2\,cm (position), 0.01\,rad (heading), 0.02 (speeds).}
+\end{table}
+
+\subsection{Robustness and failure cases}
+Table~\ref{tab:robust} changes the plant while every controller keeps its fold's model. All controllers stay inside the corridor. The network stays within \NRobARatio\% of the MPC for errors in the speed scale $a$ and for a faster actuator. It degrades more than the MPC for a slower actuator ($\tau=0.30$\,s), a larger turn scale ($b\times1.1$) and measurement noise: up to \NRobWorstRatio$\times$ the MPC's error, because it cannot re-plan with a model. The filter changes these numbers by at most \NRobFiltDiff\,cm, because the network never comes near the corridor edge. Three failure tests probe the filter instead.
+\begin{enumerate}
+\item \textbf{Recoverable edge start} (0.8\,m off the row, 0.15\,rad outwards): every controller stays inside the corridor.
+\item \textbf{Unrecoverable edge start} (0.9\,m, 0.25\,rad): every controller leaves the corridor briefly. The excursion is \NEdgeExcNNMin--\NEdgeExcNNMax\,cm for the network alone, \NEdgeExcMPCMin--\NEdgeExcMPCMax\,cm for the MPC and \NEdgeExcFinalMin--\NEdgeExcFinalMax\,cm for the network with the filter.
+\item \textbf{Adversarial command} ($v_c=1.6$\,m/s with the full turn rate $\omega_c=1$\,rad/s at every step): without the filter the robot goes \NAdvExcMin--\NAdvExcMax\,m beyond the corridor; with it, at most \NAdvFiltExcMM\,mm outside. The filter, however, can only hold the robot at the edge: it advances just \NAdvFiltProg\,m in 10\,s. The filter guarantees safety, not progress.
+\end{enumerate}
+
+\subsection{Negative results and disclosures}\label{sec:neg}
+\textbf{The original idea failed.} We first proposed learning a slip residual. In a feasibility test whose rules were registered before the real data were analysed, a 3-parameter instantaneous-centre-of-rotation model predicted the pose 2\,s ahead with a mean error of 0.052\,m. A Gaussian process residual made it 3.5\% \emph{worse} (95\% CI $[-6.9,-0.1]\%$). The project was redirected to the present question.
+
+\textbf{Protocol amendments}, all logged before the affected runs:
+\begin{enumerate}
+\item The first reference paths had a curvature that understated sharp turns by 25--40\%. This was found while checking the differentiable model; everything was re-run and the old results archived.
+\item The motivation for synthetic geometry came from the extra paths 01/03, which are therefore not fully untouched. The test drives never influenced a decision.
+\item Model selection changed from ``last round'' to the validation rule after one last-round failure. Table~\ref{tab:main} reports both.
+\end{enumerate}
+
+\textbf{Limitations.} On \NValOverMin--\NValOverMax\ of 16 validation paths per fold, with the sharpest synthetic turns, the network still exceeds 0.1\,m (up to \NValWorstRLA\,m), while the MPC stays within \NMPCValWorst\,cm on all 48 runs. The filter is certified only for the nominal model. All results are in simulation calibrated on real data, not on the robot.
+
+\section{Conclusion}
+A tuned orchard-row MPC can be replaced by a 64-64 network and a predictive safety filter that tracks held-out real drives within 0.5\,mm of the MPC's RMS error, with zero corridor or rate violations, \NSpeedMed$\times$ faster in median and \NSpeedPnn$\times$ at the 99th percentile. No single trick does this. A teacher tuned without peeking, a rate-feasible output, DAgger with the filter in the loop, synthetic geometry, selection on unseen geometry and fine-tuning on the closed-loop cost each remove a failure that the previous ones leave, and the ablation shows which. The most important limitation is generalisation to turn shapes sharper than the training data, together with robustness to slower actuators and sensor noise. In those cases the MPC re-plans and the network cannot, and the filter preserves safety but not progress. The natural next steps are a model-adaptive network (e.g.\ with history inputs) and a recovery mode that hands control back to the MPC when the filter has to intervene repeatedly.
+
+\vspace{1mm}
+\noindent\textbf{AI use.}
+\begin{itemize}
+\item \textbf{Tool and model:} the agentic coding and analysis assistant \emph{Claude}, model \emph{Claude Opus 5.5} (Anthropic), used through the Claude app with code execution and web search.
+\item \textbf{Ideas and planning:} the main uses were (1) brainstorming the project and designing the pre-registered feasibility test, and (2) planning each step and its amendments.
+\item \textbf{Code:} it wrote the code: data extraction, path building, simulator, MPC, safety filter, imitation, DAgger, synthetic paths, validation, differentiable-simulation fine-tuning and evaluation.
+\item \textbf{Analysis:} it analysed and debugged results. This included finding the curvature inconsistency, the rate-limit conflict and the round-to-round instability.
+\item \textbf{Writing:} it drafted this report, its figures and its LaTeX. Every number is generated from the result files by scripts in the repository.
+\item \textbf{Learning:} it explained every step to me in Bangla.
+\item \textbf{My part:} I chose the project direction and the design options (e.g.\ the corridor) and approved each step. I ran all data processing, training and experiments on my own computer and checked the reported results.
+\end{itemize}
+
+\begin{thebibliography}{99}
+\footnotesize
+\bibitem{teng2023} H.~Teng, Y.~Wang, X.~Song, and K.~Karydis, ``Multimodal dataset for localization, mapping and crop monitoring in citrus tree farms,'' in \emph{Advances in Visual Computing (ISVC)}, LNCS 14361, Springer, 2023, pp.~571--582.
+\bibitem{hertneck2018} M.~Hertneck, J.~K{\"o}hler, S.~Trimpe, and F.~Allg{\"o}wer, ``Learning an approximate model predictive controller with guarantees,'' \emph{IEEE Control Syst. Lett.}, vol.~2, no.~3, pp.~543--548, 2018.
+\bibitem{chen2018} S.~Chen, K.~Saulnier, N.~Atanasov, D.~D.~Lee, V.~Kumar, G.~J.~Pappas, and M.~Morari, ``Approximating explicit model predictive control using constrained neural networks,'' in \emph{Proc. American Control Conf.}, 2018, pp.~1520--1527.
+\bibitem{karg2020} B.~Karg and S.~Lucia, ``Efficient representation and approximation of model predictive control laws via deep learning,'' \emph{IEEE Trans. Cybern.}, vol.~50, no.~9, pp.~3866--3878, 2020.
+\bibitem{ross2011} S.~Ross, G.~J.~Gordon, and J.~A.~Bagnell, ``A reduction of imitation learning and structured prediction to no-regret online learning,'' in \emph{Proc. AISTATS}, 2011, pp.~627--635.
+\bibitem{wen2020} C.~Wen, J.~Lin, T.~Darrell, D.~Jayaraman, and Y.~Gao, ``Fighting copycat agents in behavioral cloning from observation histories,'' in \emph{Proc. NeurIPS}, 2020.
+\bibitem{wabersich2021} K.~P.~Wabersich and M.~N.~Zeilinger, ``A predictive safety filter for learning-based control of constrained nonlinear dynamical systems,'' \emph{Automatica}, vol.~129, 109597, 2021.
+\bibitem{casadi} J.~A.~E.~Andersson, J.~Gillis, G.~Horn, J.~B.~Rawlings, and M.~Diehl, ``CasADi: a software framework for nonlinear optimization and optimal control,'' \emph{Math. Program. Comput.}, vol.~11, no.~1, pp.~1--36, 2019.
+\bibitem{ipopt} A.~W{\"a}chter and L.~T.~Biegler, ``On the implementation of an interior-point filter line-search algorithm for large-scale nonlinear programming,'' \emph{Math. Program.}, vol.~106, no.~1, pp.~25--57, 2006.
+\bibitem{osqp} B.~Stellato, G.~Banjac, P.~Goulart, A.~Bemporad, and S.~Boyd, ``OSQP: an operator splitting solver for quadratic programs,'' \emph{Math. Program. Comput.}, vol.~12, no.~4, pp.~637--672, 2020.
+\bibitem{tobin2017} J.~Tobin, R.~Fong, A.~Ray, J.~Schneider, W.~Zaremba, and P.~Abbeel, ``Domain randomization for transferring deep neural networks from simulation to the real world,'' in \emph{Proc. IEEE/RSJ IROS}, 2017, pp.~23--30.
+\bibitem{xu2022} J.~Xu, V.~Makoviychuk, Y.~Narang, F.~Ramos, W.~Matusik, A.~Garg, and M.~Macklin, ``Accelerated policy learning with parallel differentiable simulation,'' in \emph{Proc. ICLR}, 2022.
+\bibitem{laskey2017} M.~Laskey, J.~Lee, R.~Fox, A.~Dragan, and K.~Goldberg, ``DART: noise injection for robust imitation learning,'' in \emph{Proc. CoRL}, 2017, pp.~143--156.
+\bibitem{pytorch} A.~Paszke \emph{et al.}, ``PyTorch: an imperative style, high-performance deep learning library,'' in \emph{Proc. NeurIPS}, 2019.
+\end{thebibliography}
+
+\end{document}

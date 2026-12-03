@@ -31,7 +31,7 @@ u_0 close to u_NN is nearly switched off, so the QP only minimises the slack, i.
 fast as the limits allow.
 
 Guarantee, stated honestly: constraint satisfaction holds for the nominal linearised model within the
-0.8 s horizon. No recursive-feasibility proof, no robustness to model error; step 7 tests both.
+2 s horizon. No recursive-feasibility proof, no robustness to model error; step 7 tests both.
 """
 import time
 
