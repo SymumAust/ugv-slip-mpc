@@ -53,10 +53,10 @@ def at(L, t, col):
     return float(np.interp(t, L.t.to_numpy(), L[col].to_numpy()))
 
 
-def robot_xy(x, y, psi):
+def robot_xy(x, y, psi, k=1.0):
     c, s = np.cos(psi), np.sin(psi)
-    pts = np.array([[ROBOT_L / 2, ROBOT_W / 2], [ROBOT_L / 2, -ROBOT_W / 2], [-ROBOT_L / 2, -ROBOT_W / 2],
-                    [-ROBOT_L / 2, ROBOT_W / 2], [ROBOT_L / 2 + 0.12, 0.0]])
+    pts = k * np.array([[ROBOT_L / 2, ROBOT_W / 2], [ROBOT_L / 2, -ROBOT_W / 2], [-ROBOT_L / 2, -ROBOT_W / 2],
+                        [-ROBOT_L / 2, ROBOT_W / 2], [ROBOT_L / 2 + 0.12, 0.0]])
     pts = pts[[0, 4, 1, 2, 3]]
     return np.c_[x + c * pts[:, 0] - s * pts[:, 1], y + s * pts[:, 0] + c * pts[:, 1]]
 
@@ -115,55 +115,87 @@ def header(fig, title, sub, tag):
 
 # ------------------------------------------------------------------ driving scenes
 class DriveScene:
-    """One map panel per controller, each camera following its own robot (so no robot hides another
-    or leaves the view), plus a shared lateral-error strip over time."""
+    """Race view: all robots on one map (camera on `follow`), readout cards on the right, a minimap with
+    every robot, edge arrows for robots outside the view, and name tags (merged when robots overlap)."""
 
-    def __init__(self, name, scene, path, keys, t0, t1, speed, title, sub, tag, view_w=7.5,
-                 ey_lim=1.15, note=None, box="lower", **_):
+    def __init__(self, name, scene, path, keys, t0, t1, speed, title, sub, tag, view=(11.0, 5.65),
+                 follow="final", fixed=None, ey_lim=1.15, note=None, **_):
         self.name, self.keys, self.t0, self.t1, self.speed = name, keys, t0, t1, speed
         self.logs = {k: load(scene, k) for k in keys}
+        self.s0 = {k: at(L, t0, "s") for k, L in self.logs.items()}
         self.P, self.left, self.right = corridor(path)
+        self.view, self.follow = view, follow
         self.n = int(round((t1 - t0) / speed * FPS))
         fig = self.fig = new_fig()
         header(fig, title, sub, tag)
-        self.clock = fig.text(0.97, 0.885, "", color=MUTED, fontsize=13, ha="right", va="center")
+        ax = self.ax = fig.add_axes([0.03, 0.30, 0.62, 0.54], facecolor=PANEL)
+        ax.set_aspect("equal"); ax.set_xticks([]); ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color(GRID)
         ss = np.concatenate([L.s[(L.t >= t0) & (L.t <= t1)].to_numpy() for L in self.logs.values()])
         seg = (self.P.s >= ss.min() - 25) & (self.P.s <= ss.max() + 25)
         lx, ly, rx, ry = self.left[0][seg], self.left[1][seg], self.right[0][seg], self.right[1][seg]
         quads = [[(lx[j], ly[j]), (lx[j + 1], ly[j + 1]), (rx[j + 1], ry[j + 1]), (rx[j], ry[j])] for j in range(len(lx) - 1)]
+        ax.add_collection(PolyCollection(quads, facecolors=BAND, edgecolors=BAND, linewidths=0.6, zorder=0))
         row = self.P.is_row[seg]
-        k = len(keys); x0, x1, gap = 0.03, 0.97, 0.015
-        pw = (x1 - x0 - gap * (k - 1)) / k
-        bot, top = 0.375, 0.80
-        aspect = (top - bot) * H / (pw * W)
-        self.vw, self.vh = view_w, view_w * aspect
-        self.ax, self.trail, self.body, self.read, self.s0 = {}, {}, {}, {}, {}
-        for i, key in enumerate(keys):
-            L = self.logs[key]
-            self.s0[key] = at(L, t0, "s")
-            left = x0 + i * (pw + gap)
-            ax = fig.add_axes([left, bot, pw, top - bot], facecolor=PANEL)
-            ax.set_aspect("equal", adjustable="box"); ax.set_xticks([]); ax.set_yticks([])
-            for sp in ax.spines.values():
-                sp.set_color(COL[key]); sp.set_linewidth(1.6)
-            ax.add_collection(PolyCollection(quads, facecolors=BAND, edgecolors=BAND, linewidths=0.6, zorder=0))
-            for bx_, by_ in ((lx, ly), (rx, ry)):
-                ax.plot(np.where(row, bx_, np.nan), np.where(row, by_, np.nan), color="#3f7d5c", lw=1.2, zorder=1)
-            ax.plot(self.P.x[seg], self.P.y[seg], color=MUTED, lw=0.9, ls=(0, (4, 4)), zorder=1)
-            self.trail[key], = ax.plot([], [], color=COL[key], lw=2.4, zorder=3)
-            self.body[key] = ax.add_patch(Polygon(robot_xy(0, 0, 0), closed=True, fc=COL[key], ec=BG, lw=1.0, zorder=5))
-            fig.patches.append(Rectangle((left, top + 0.004), 0.006, 0.028, transform=fig.transFigure, fc=COL[key], ec="none"))
-            fig.text(left + 0.012, top + 0.018, LAB[key], color=FG, fontsize=14, weight="bold", va="center")
-            now = ax.text(0.03 if box == "lower" else 0.97, 0.05, "", transform=ax.transAxes, color=FG, fontsize=12.5,
-                          va="bottom", ha="left" if box == "lower" else "right", zorder=10,
-                          linespacing=1.45, family=["Inter", "DejaVu Sans"],
-                          bbox=dict(boxstyle="round,pad=0.45", fc=BG, ec=GRID, alpha=0.9))
-            self.read[key] = now
-            self.ax[key] = ax
-        fig.text(0.97, 0.302, "green = allowed corridor (±1 m rows, ±2 m headlands) · dashed = reference path · each panel follows its own robot · "
-                 f"panel width = {view_w:g} m", color=MUTED, fontsize=9.5, ha="right", va="center")
+        for bx_, by_ in ((lx, ly), (rx, ry)):
+            ax.plot(np.where(row, bx_, np.nan), np.where(row, by_, np.nan), color="#3f7d5c", lw=1.2, zorder=1)
+        ax.plot(self.P.x[seg], self.P.y[seg], color=MUTED, lw=0.9, ls=(0, (4, 4)), zorder=1)
+        if fixed == "auto":
+            xs = np.concatenate([L.x[(L.t >= t0) & (L.t <= t1)] for L in self.logs.values()])
+            ys = np.concatenate([L.y[(L.t >= t0) & (L.t <= t1)] for L in self.logs.values()])
+            fixed = ((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2)
+        self.fixed = fixed
+        self.trail, self.body, self.tags, self.arrows = {}, {}, [], {}
+        for k in keys:
+            mpc = k == "mpc_tuned"
+            z = 6 if mpc else (5 if k in ("final", "adversarial+filter") else 4)
+            self.trail[k], = ax.plot([], [], color=COL[k], lw=1.5 if mpc else 2.4, zorder=z - 2,
+                                     ls=(0, (3, 2)) if mpc else "-")
+            self.body[k] = ax.add_patch(Polygon(robot_xy(0, 0, 0), closed=True, zorder=z,
+                                                fc="none" if mpc else COL[k], ec=COL[k] if mpc else BG,
+                                                lw=2.0 if mpc else 1.0))
+            self.arrows[k] = ax.text(0, 0, "", color=COL[k], fontsize=11, weight="bold", zorder=12, visible=False,
+                                     bbox=dict(boxstyle="round,pad=0.3", fc=BG, ec=COL[k], lw=1.2))
+        for _ in keys:
+            self.tags.append(ax.text(0, 0, "", color=FG, fontsize=10.5, weight="bold", ha="center", va="bottom",
+                                     zorder=11, visible=False, bbox=dict(boxstyle="round,pad=0.25", fc=BG, ec=GRID, lw=1.2)))
+        ax.text(0.012, 0.03, "green = allowed corridor (±1 m rows, ±2 m headlands)  ·  dashed = reference path"
+                + ("  ·  MPC drawn as outline" if "mpc_tuned" in keys else ""),
+                transform=ax.transAxes, color=MUTED, fontsize=9.5, zorder=9)
+        self.sbar, = ax.plot([], [], color=FG, lw=2, zorder=9, solid_capstyle="butt")
+        self.sbar_t = ax.text(0, 0, "2 m", color=FG, fontsize=10, ha="center", zorder=9)
+        self.mm = None
+        if fixed is None:          # minimap only when the camera moves
+            mm = self.mm = fig.add_axes([0.495, 0.655, 0.15, 0.18], facecolor=BG)
+            mm.set_aspect("equal", adjustable="datalim"); mm.set_xticks([]); mm.set_yticks([])
+            for sp in mm.spines.values():
+                sp.set_color(GRID)
+            mm.plot(self.P.x[seg], self.P.y[seg], color="#3f7d5c", lw=1.0)
+            allx = np.concatenate([L.x[(L.t >= t0) & (L.t <= t1)] for L in self.logs.values()])
+            ally = np.concatenate([L.y[(L.t >= t0) & (L.t <= t1)] for L in self.logs.values()])
+            pad = 2.0
+            mm.set_xlim(allx.min() - pad, allx.max() + pad); mm.set_ylim(ally.min() - pad, ally.max() + pad)
+            self.mdot = {k: mm.plot([], [], "o", ms=5 if k != "mpc_tuned" else 7, mfc=COL[k] if k != "mpc_tuned" else "none",
+                                    mec=COL[k], mew=1.5, zorder=4 if k == "mpc_tuned" else 3)[0] for k in keys}
+            self.mview = mm.add_patch(Rectangle((0, 0), 1, 1, fill=False, ec=MUTED, lw=1.0, zorder=2))
+            mm.text(0.04, 0.9, "overview", transform=mm.transAxes, color=MUTED, fontsize=8.5, va="top")
+        # readout cards
+        self.read = {}
+        y = 0.80
+        for k in keys:
+            fig.patches.append(Rectangle((0.675, y - 0.135), 0.295, 0.15, transform=fig.transFigure, fc=PANEL, ec=GRID, lw=1))
+            fig.patches.append(Rectangle((0.675, y - 0.135), 0.006, 0.15, transform=fig.transFigure, fc=COL[k], ec="none"))
+            fig.text(0.692, y - 0.005, LAB[k], color=FG, fontsize=13, weight="bold", va="top")
+            vals = []
+            for cx, lab in ((0.692, "error now"), (0.785, "worst so far"), (0.878, "progress")):
+                fig.text(cx, y - 0.058, lab, color=MUTED, fontsize=10, va="top")
+                vals.append(fig.text(cx, y - 0.080, "", color=COL[k] if cx < 0.7 else FG, fontsize=18, weight="bold", va="top"))
+            self.read[k] = vals
+            y -= 0.17
+        self.clock = fig.text(0.97, 0.885, "", color=MUTED, fontsize=13, ha="right", va="center")
         # e_y strip
-        bx = fig.add_axes([0.07, 0.065, 0.90, 0.215], facecolor=PANEL)
+        bx = fig.add_axes([0.07, 0.065, 0.90, 0.19], facecolor=PANEL)
         Lr = self.logs[keys[0]]
         m = (Lr.t >= t0) & (Lr.t <= t1)
         bx.fill_between(Lr.t[m], -Lr.d[m], Lr.d[m], color=BAND, step="mid", lw=0)
@@ -175,37 +207,107 @@ class DriveScene:
         bx.set_ylabel("lateral error (m)", color=MUTED, fontsize=10)
         bx.set_xlabel("simulation time (s)", color=MUTED, fontsize=10, labelpad=1)
         self.line = {}
-        for key in keys:
-            mpc = key == "mpc_tuned"
-            self.line[key], = bx.plot([], [], color=COL[key], lw=1.3 if mpc else 1.9, ls=(0, (2, 1.5)) if mpc else "-",
-                                      zorder=4 if mpc else 3)
+        for k in keys:
+            mpc = k == "mpc_tuned"
+            self.line[k], = bx.plot([], [], color=COL[k], lw=1.3 if mpc else 1.9, ls=(0, (2, 1.5)) if mpc else "-",
+                                    zorder=4 if mpc else 3)
         self.cursor = bx.axvline(t0, color=MUTED, lw=1)
-        self.note_spec = note or []
-        self.note = fig.text(0.03, bot - 0.022, "", color=FG, fontsize=13, weight="bold", va="center")
+        full = {}
+        for k, L in self.logs.items():                 # whole-run figures from the logs, for the notes
+            i_ = int(L.e_y.abs().idxmax())
+            full[f"full_{k}"] = fmt(float(L.e_y.abs().max())); full[f"tfull_{k}"] = f"{float(L.t[i_]):.0f}"
+        self.note_spec = [(ta, s_.format(**full)) for ta, s_ in (note or [])]
+        self.note = ax.text(0.015, 0.965, "", transform=ax.transAxes, color=FG, fontsize=12.5, va="top", zorder=10,
+                            linespacing=1.4, bbox=dict(boxstyle="round,pad=0.5", fc=BG, ec=GRID, alpha=0.92))
+        self.offscreen_frames = 0
 
     def frame(self, i):
         t = self.t0 + (self.t1 - self.t0) * i / max(1, self.n - 1)
-        for key, L in self.logs.items():
+        pos, prog = {}, {}
+        for k, L in self.logs.items():
             tk = min(t, float(L.t.iloc[-1]))
             x, y, p = at(L, tk, "x"), at(L, tk, "y"), at(L, tk, "psi_u")
-            self.body[key].set_xy(robot_xy(x, y, p))
+            pos[k] = (x, y); prog[k] = at(L, tk, "s") - self.s0[k]
+            self.body[k].set_xy(robot_xy(x, y, p, 1.35 if k == "mpc_tuned" else 1.0))   # MPC: ring around its spot
             m = (L.t >= max(self.t0, tk - 20)) & (L.t <= tk)
-            self.trail[key].set_data(np.r_[L.x[m], x], np.r_[L.y[m], y])
+            self.trail[k].set_data(np.r_[L.x[m], x], np.r_[L.y[m], y])
             mm = (L.t >= self.t0) & (L.t <= tk)
             ey = np.r_[L.e_y[mm], at(L, tk, "e_y")]
-            self.line[key].set_data(np.r_[L.t[mm], tk], ey)
-            self.read[key].set_text(f"error now  {fmt(abs(ey[-1]))}\nworst so far  {fmt(np.abs(ey).max())}\n"
-                                    f"progress along path  {at(L, tk, 's') - self.s0[key]:.1f} m")
-            ts = np.linspace(tk - 1.0, tk + 1.0, 21)
+            self.line[k].set_data(np.r_[L.t[mm], tk], ey)
+            now, mx, pr = self.read[k]
+            now.set_text(fmt(abs(ey[-1]))); mx.set_text(fmt(np.abs(ey).max())); pr.set_text(f"{prog[k]:.1f} m")
+            if self.mm is not None:
+                self.mdot[k].set_data([x], [y])
+        if self.fixed is not None:
+            cx, cy = self.fixed
+        else:
+            L = self.logs[self.follow]
+            ts = np.linspace(t - 1.0, t + 1.0, 21)
             cx = float(np.mean(np.interp(ts, L.t, L.x))); cy = float(np.mean(np.interp(ts, L.t, L.y)))
-            self.ax[key].set_xlim(cx - self.vw / 2, cx + self.vw / 2); self.ax[key].set_ylim(cy - self.vh / 2, cy + self.vh / 2)
+        vw, vh = self.view
+        x0, x1, y0, y1 = cx - vw / 2, cx + vw / 2, cy - vh / 2, cy + vh / 2
+        self.ax.set_xlim(x0, x1); self.ax.set_ylim(y0, y1)
+        if self.mm is not None:
+            self.mview.set_bounds(x0, y0, vw, vh)
+        sx, sy = x1 - 0.6 - 2.0, y0 + 0.55
+        self.sbar.set_data([sx, sx + 2.0], [sy, sy]); self.sbar_t.set_position((sx + 1.0, sy + 0.18))
+        # tags (merged when robots are within 0.6 m) and edge arrows for robots outside the view
+        inside = {k: (x0 + 0.3 < x < x1 - 0.3 and y0 + 0.3 < y < y1 - 0.3) for k, (x, y) in pos.items()}
+        groups = []
+        for k in self.keys:
+            if not inside[k]:
+                continue
+            for g in groups:
+                if np.hypot(pos[k][0] - pos[g[0]][0], pos[k][1] - pos[g[0]][1]) < 0.6:
+                    g.append(k); break
+            else:
+                groups.append([k])
+        short = {"mpc_tuned": "MPC", "final": "Final", "dfilt_last": "Filter-DAgger", "dagger_posthoc": "DAgger post hoc",
+                 "adversarial": "No filter", "adversarial+filter": "With filter"}
+        for tg in self.tags:
+            tg.set_visible(False)
+        ref = self.follow if self.fixed is None else None
+        for k, (x, y) in pos.items():
+            a = self.arrows[k]
+            if inside[k]:
+                a.set_visible(False); continue
+            self.offscreen_frames += 1
+            ang = np.arctan2(y - cy, x - cx)
+            ch = "→←↑↓"[[abs(ang) < np.pi / 4, abs(ang) > 3 * np.pi / 4, np.pi / 4 <= ang <= 3 * np.pi / 4, True].index(True)]
+            m_ = 0.06
+            ax_ = np.clip((x - x0) / vw, m_, 1 - m_); ay_ = np.clip((y - y0) / vh, 0.14, 0.60)   # clear of the note, minimap and legend
+            ha = "left" if ax_ < 0.3 else "right" if ax_ > 0.7 else "center"
+            lab = short[k]
+            if ref is not None:
+                dprog = prog[ref] - prog[k]
+                lab += f" · {abs(dprog):.0f} m {'behind' if dprog > 0 else 'ahead'}"
+            a.set_text(f"{ch} {lab}" if ch in "←↑↓" else f"{lab} {ch}")
+            a.set_transform(self.ax.transAxes); a.set_position((ax_, ay_)); a.set_ha(ha)
+            a.set_va("center"); a.set_visible(True)
+        rend = self.fig.canvas.get_renderer()
+        placed = [self.body[k].get_window_extent(rend).padded(3) for k in self.keys if inside[k]]
+        placed += [self.arrows[k].get_window_extent(rend).padded(4) for k in self.keys if self.arrows[k].get_visible()]
+        inv = self.ax.transData.inverted()
+        for tg, g in zip(self.tags, groups):
+            gx = np.mean([pos[k][0] for k in g]); gy = max(pos[k][1] for k in g)
+            txt = " + ".join(short[k] for k in g) + (" (overlapping)" if len(g) > 1 else "")
+            tg.set_text(txt); tg.set_position((gx, gy + 0.45)); tg.set_visible(True)
+            tg.get_bbox_patch().set_edgecolor(COL[g[-1]])
+            for _ in range(6):                       # lift a tag until it no longer touches an earlier one
+                bb = tg.get_window_extent(rend).expanded(1.0, 1.0).padded(6)
+                hit = next((q for q in placed if bb.overlaps(q)), None)
+                if hit is None:
+                    break
+                _, ytop = inv.transform((0, hit.y1 + 8)); _, ybot = inv.transform((0, bb.y0))
+                x_, y_ = tg.get_position(); tg.set_position((x_, y_ + (ytop - ybot)))
+            placed.append(tg.get_window_extent(rend).padded(6))
         self.cursor.set_xdata([t, t])
         self.clock.set_text(f"t = {t:5.1f} s   ·   {self.speed:g}× real time")
         txt = ""
         for (ta, s_) in self.note_spec:
             if t >= ta:
                 txt = s_
-        self.note.set_text(txt)
+        self.note.set_text(txt); self.note.set_visible(bool(txt))
         return grab(self.fig)
 
     def render(self, w):
@@ -322,23 +424,26 @@ def scenes():
             "s1", "f02p01", "01_13B_Jackal", ["mpc_tuned", "dfilt_last", "final"], 24.0, 72.0, 2.0,
             "Same path, three controllers",
             "Fold 02 (trained without this drive) · reference path 01 · identical plant, start and speed limits",
-            "1 / 3  IMITATION ALONE IS NOT ENOUGH", view_w=7.5,
-            note=[(24.0, "All three start together on the same row."), (31.0, "After the first headland the last filter-DAgger round starts to oscillate and falls behind (see progress)."),
-                  (50.0, "The final network (validation selection + RL) stays on the MPC's line.")])),
+            "1 / 3  IMITATION ALONE IS NOT ENOUGH", view=(11.0, 5.65),
+            note=[(24.0, "All three start together on the same row."),
+                  (31.0, "After the first headland the last filter-DAgger\nround starts to oscillate and falls behind."),
+                  (50.0, "The final network (validation selection + RL)\nstays on the MPC's line: the two overlap."),
+                  (62.0, "Filter-DAgger's worst on this path, {full_dfilt_last},\ncomes later (t = {tfull_dfilt_last} s), beyond this clip.")])),
         ("s2", lambda: DriveScene(
             "s2", "f05p01", "01_13B_Jackal", ["mpc_tuned", "dagger_posthoc", "final"], 26.0, 44.0, 1.0,
             "Leaving a headland turn",
             "Fold 05 · reference path 01 · the hardest unseen case for every learned controller",
-            "2 / 3  THE HARDEST CASE", view_w=7.5,
-            note=[(26.0, "Leaving the headland onto a 2 m-wide row."), (32.0, "DAgger with a filter added afterwards is pushed to the corridor edge (≈1 m)."),
-                  (37.0, "Final controller: 11 cm worst case here, its largest error anywhere.")])),
+            "2 / 3  THE HARDEST CASE", view=(11.0, 5.65),
+            note=[(26.0, "Leaving the headland onto a row\n(corridor ±1 m)."),
+                  (32.0, "DAgger with a filter added afterwards is\npushed to the corridor edge (≈1 m)."),
+                  (37.0, "Final controller: 11 cm worst case here,\nits largest error anywhere.")])),
         ("s3", lambda: DriveScene(
             "s3", "adv05", "05_13D_Jackal", ["adversarial", "adversarial+filter"], 0.0, 10.0, 1.0,
             "What if the network goes wrong?",
             "A deliberately bad proposer always commands v = 1.6 m/s, ω = 1.0 rad/s · drive 05, 15 m into a row",
-            "3 / 3  SAFETY FILTER", view_w=10.0, ey_lim=3.2, box="lower right",
-            note=[(0.0, "Both robots get the same bad command."), (1.5, "Without the filter the robot turns straight out of the row."),
-                  (3.0, "With the filter it is held at the corridor edge (at most 2.6 mm beyond).")])),
+            "3 / 3  SAFETY FILTER", view=(13.0, 6.68), fixed="auto", ey_lim=3.2,
+            note=[(0.0, "Both robots get the same bad command."), (1.5, "Without the filter the robot turns\nstraight out of the row."),
+                  (3.0, "With the filter it is held at the corridor\nedge (at most 2.6 mm beyond).")])),
     ]
 
 
@@ -349,7 +454,7 @@ def main():
     args = ap.parse_args()
     if args.preview:
         out = os.path.join(HERE, "preview"); os.makedirs(out, exist_ok=True)
-        picks = {"s1": [0.02, 0.4, 0.9], "s2": [0.45], "s3": [0.5]}
+        picks = {"s1": [0.02, 0.3, 0.6, 0.97], "s2": [0.2, 0.45, 0.8], "s3": [0.3, 0.9]}
         for name, mk in scenes():
             sc = mk()
             for f in picks[name]:
