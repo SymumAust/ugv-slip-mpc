@@ -14,3 +14,6 @@ __pycache__/
 # pipeline re-run bookkeeping
 .stamps/
 logs/
+viz/_scenes/
+viz/preview/
+viz/data/

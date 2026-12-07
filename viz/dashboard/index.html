@@ -1,0 +1,554 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+  .ugv { font-family: var(--font-anthropic-sans); color: var(--color-fg); display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
+  .ugv-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; line-height: 1.2; }
+  .ugv-lede { margin: var(--cds-gap-sm) 0 0; color: var(--color-fg); max-width: 70ch; line-height: 1.5; }
+  .ugv-sub { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: var(--cds-gap-xs) 0 0; }
+  .ugv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--cds-gap-md); }
+  .ugv-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); }
+  .ugv-tile-label { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0 0 var(--cds-gap-xs); }
+  .ugv-tile-num { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; margin: 0; }
+  .ugv-tile-note { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: var(--cds-gap-xs) 0 0; }
+  .ugv-h { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0; }
+  .ugv-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--cds-gap-sm); margin-bottom: var(--cds-gap-sm); }
+  .ugv-chart { position: relative; min-height: 300px; }
+  .ugv-chart.tall { min-height: 420px; }
+  .ugv-chart svg { display: block; width: 100%; overflow: visible; }
+  .ugv-chart text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+  .ugv-chart .lab { fill: var(--color-fg); }
+  .ugv-chart .val { fill: var(--color-fg); font-variant-numeric: tabular-nums; }
+  .ugv-chart .grid line { stroke: var(--cds-chart-grid); }
+  .ugv-chart .grid path, .ugv-chart .axis path { stroke: var(--cds-chart-axis); }
+  .ugv-chart .axis line { stroke: var(--cds-chart-axis); }
+  .ugv-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-md); font-size: var(--cds-font-size-caption); color: var(--color-fg); max-width: 260px; z-index: 5; line-height: 1.45; }
+  .ugv-tip .muted { color: var(--cds-text-secondary); }
+  .ugv-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 var(--cds-gap-sm); }
+  .ugv-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .ugv-wrap { overflow-x: auto; }
+  .ugv-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+  .ugv-table th, .ugv-table td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  .ugv-table th:first-child, .ugv-table td:first-child { text-align: left; }
+  .ugv-table th { color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); }
+  .ugv-table tr.hl td { font-weight: var(--cds-font-weight-medium); }
+  .ugv-bad { color: var(--color-bad); } .ugv-ok { color: var(--color-ok); }
+  .ugv-err { color: var(--color-bad); font-size: var(--cds-font-size-caption); }
+  .ugv-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--cds-gap-lg); }
+  .ugv-notes summary { cursor: pointer; color: var(--color-fg-muted); }
+  .ugv-notes p, .ugv-notes li { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); line-height: 1.55; max-width: 90ch; }
+</style>
+
+<div class="ugv">
+  <header id="top">
+    <h1 class="ugv-title">Fast approximate MPC with a safety filter: comparison</h1>
+    <p class="ugv-lede">On the <span data-draw="k-runs" data-source="kpi" data-field="runs" data-row="0" class="dash-skeleton">—</span> leave-one-drive-out test runs the final controller (network + safety filter) completed every run with
+      <span data-draw="k-viol" data-source="kpi" data-field="violations" data-row="0" class="dash-skeleton">—</span> corridor or rate-limit violations, using
+      <span data-draw="k-speed" data-source="kpi" data-field="speedup_median" data-row="0" class="dash-skeleton">—</span>× less median compute per step than the MPC it imitates. The price is accuracy on the extra paths: its worst lateral error there is
+      <span data-draw="k-xf" data-source="kpi" data-field="extra_final_cm" data-row="0" class="dash-skeleton">—</span> cm, against
+      <span data-draw="k-xm" data-source="kpi" data-field="extra_mpc_cm" data-row="0" class="dash-skeleton">—</span> cm for the MPC, still well inside the ±1 m corridor.</p>
+    <p class="ugv-sub">Clearpath Jackal simulation with slip and actuator lag identified from CitrusFarm data · 3 folds (test drives 02, 04, 05), each also driven on extra paths 01 and 03 · MO89905 term project, MD SYMUM HOSSAIN, KAIST</p>
+  </header>
+
+  <section class="ugv-tiles" id="tiles">
+    <div class="ugv-card" id="tile-runs">
+      <p class="ugv-tile-label">Runs completed, final controller</p>
+      <p class="ugv-tile-num"><span data-draw="t-runs" data-source="kpi" data-field="runs" data-row="0" class="dash-skeleton">—</span></p>
+      <p class="ugv-tile-note">3 folds × (test drive + 2 extra paths)</p>
+    </div>
+    <div class="ugv-card" id="tile-viol">
+      <p class="ugv-tile-label">Corridor + rate-limit violations</p>
+      <p class="ugv-tile-num"><span data-draw="t-viol" data-source="kpi" data-field="violations" data-row="0" class="dash-skeleton">—</span></p>
+      <p class="ugv-tile-note">% of control steps, worst run</p>
+    </div>
+    <div class="ugv-card" id="tile-rms">
+      <p class="ugv-tile-label">Mean RMS lateral error on rows</p>
+      <p class="ugv-tile-num"><span data-draw="t-rmsf" data-source="kpi" data-field="row_rms_final_mm" data-row="0" class="dash-skeleton">—</span> mm</p>
+      <p class="ugv-tile-note">MPC: <span data-draw="t-rmsm" data-source="kpi" data-field="row_rms_mpc_mm" data-row="0" class="dash-skeleton">—</span> mm</p>
+    </div>
+    <div class="ugv-card" id="tile-speed">
+      <p class="ugv-tile-label">Median compute per step</p>
+      <p class="ugv-tile-num"><span data-draw="t-msf" data-source="timing" data-field="ms_median" data-where="method=final" class="dash-skeleton">—</span> ms</p>
+      <p class="ugv-tile-note">MPC: <span data-draw="t-msm" data-source="timing" data-field="ms_median" data-where="method=mpc_tuned" class="dash-skeleton">—</span> ms · <span data-draw="t-speed" data-source="kpi" data-field="speedup_median" data-row="0" class="dash-skeleton">—</span>× faster</p>
+    </div>
+  </section>
+
+  <section class="ugv-card" id="ladder-section">
+    <div class="ugv-head">
+      <div>
+        <h2 class="ugv-h">Every method in the pipeline, step by step</h2>
+        <p class="ugv-sub">Worst case over the 3 folds · log scale · dashed line = MPC teacher · red = a run left the corridor or broke a rate limit</p>
+      </div>
+      <select class="dash-select js-metric" aria-label="Metric">
+        <option value="extra_max_cm">Worst lateral error, extra paths (cm)</option>
+        <option value="test_max_cm">Worst lateral error, test drives (cm)</option>
+        <option value="row_rms_mm">Mean RMS error on rows (mm)</option>
+        <option value="turn_rms_mm">Mean RMS error on headland turns (mm)</option>
+        <option value="ms_median">Median compute per step (ms)</option>
+        <option value="ms_p99">99th-percentile compute per step (ms)</option>
+      </select>
+    </div>
+    <div class="ugv-chart tall" data-draw="ladder" data-source="ablation" id="ladder"></div>
+  </section>
+
+  <section class="ugv-card" id="runs-section">
+    <div class="ugv-head">
+      <div>
+        <h2 class="ugv-h">Run by run: worst lateral error</h2>
+        <p class="ugv-sub">Each of the 9 runs · log scale · pick a method to compare against the MPC and the final controller</p>
+      </div>
+      <select class="dash-select js-compare" aria-label="Method to compare">
+        <option value="dfilt_last">Filter-DAgger, last round</option>
+        <option value="pure_pursuit">Pure pursuit</option>
+        <option value="mpc_current">MPC (hand-set)</option>
+        <option value="bc">BC</option>
+        <option value="dagger">DAgger</option>
+        <option value="dagger_posthoc">DAgger + filter (post hoc)</option>
+        <option value="dfilt_noaug">Filter-DAgger, no synthetic paths</option>
+        <option value="dfilt_val">Filter-DAgger, validation-chosen round</option>
+        <option value="rl12">+ RL (12 synthetic paths)</option>
+        <option value="final_nn">Final network alone</option>
+      </select>
+    </div>
+    <div class="ugv-legend"><span><i class="ugv-sw l1"></i>Final: network + filter</span><span><i class="ugv-sw l2"></i>MPC (tuned) = teacher</span><span><i class="ugv-sw l3"></i>Selected method</span></div>
+    <div class="ugv-chart" data-draw="runs" data-source="main" id="runs"></div>
+  </section>
+
+  <div class="ugv-two">
+    <section class="ugv-card" id="robust-section">
+      <h2 class="ugv-h">Robustness to model mismatch</h2>
+      <p class="ugv-sub">Worst lateral error over the 3 test drives when the plant differs from the model the controllers were built on</p>
+      <div class="ugv-legend"><span><i class="ugv-sw l2"></i>MPC (tuned)</span><span><i class="ugv-sw l3"></i>Network alone</span><span><i class="ugv-sw l1"></i>Network + filter</span></div>
+      <div class="ugv-chart tall" data-draw="robust" data-source="robust_worst" id="robust"></div>
+    </section>
+
+    <section class="ugv-card" id="val-section">
+      <h2 class="ugv-h">How the final network was chosen</h2>
+      <p class="ugv-sub">Validation score (mean of each path's worst lateral error, 16 unseen synthetic paths, filter on) for each DAgger round, then each RL candidate started from the chosen round · ringed = chosen · dashed = MPC on the same paths</p>
+      <div class="ugv-chart tall" data-draw="val" data-source="dval rl48 mpc_val" id="val"></div>
+    </section>
+  </div>
+
+  <section class="ugv-card" id="failure-section">
+    <h2 class="ugv-h">Failure cases: starting near the edge, and a deliberately wrong command</h2>
+    <p class="ugv-sub">Worst over the 3 test drives · "edge" starts the robot offset from the centre line and turned outwards · "adversarial" always commands v = 1.6 m/s, ω = 1.0 rad/s</p>
+    <div class="ugv-wrap">
+      <table class="ugv-table" data-source="failure_worst" data-row-key="key" id="failure-table">
+        <thead><tr><th data-field="case">Case</th><th data-field="label">Controller</th><th data-field="max_ey_m">Worst |e_y| (m)</th><th data-field="max_excess_m">Beyond corridor (m)</th><th data-field="time_outside_s">Time outside (s)</th><th data-field="progress_m">Progress in 10 s (m)</th></tr></thead>
+        <tbody data-draw="failure"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="ugv-card" id="table-section">
+    <h2 class="ugv-h">Full ablation table</h2>
+    <p class="ugv-sub">Worst case over the 3 folds for each method, in pipeline order</p>
+    <div class="ugv-wrap">
+      <table class="ugv-table" data-source="ablation" data-row-key="method" id="ablation-table">
+        <thead><tr><th data-field="label">Method</th><th data-field="completed">Completed</th><th data-field="test_max_cm">Test drive worst (cm)</th><th data-field="extra_max_cm">Extra path worst (cm)</th><th data-field="row_rms_mm">Row RMS (mm)</th><th data-field="turn_rms_mm">Turn RMS (mm)</th><th data-field="corridor_viol_pct">Corridor viol. (%)</th><th data-field="rate_viol_pct">Rate viol. (%)</th><th data-field="ms_median">ms median</th><th data-field="ms_p99">ms p99</th></tr></thead>
+        <tbody data-draw="ablation"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="ugv-notes" id="notes">
+    <summary>Definitions and how these numbers were made</summary>
+    <ul>
+      <li>Lateral error e_y is the robot's sideways distance from the reference path. The corridor is ±1 m on rows and ±2 m on headland turns.</li>
+      <li>Leave-one-drive-out: each fold trains on two of drives 02, 04, 05 and tests on the third, plus extra paths 01 and 03 that no fold trains on.</li>
+      <li>The safety filter checks every network command against a 2 s prediction and, if needed, replaces it by solving a small QP (OSQP); its output is projected onto the rate limits.</li>
+      <li>Compute times were measured on one desktop CPU in Python with four runs in parallel; they compare the methods with each other, not with embedded hardware.</li>
+      <li>All numbers come from the project's results files (results/final, results/validation_tuned_aug, results/rl_tuned_aug_s48), attached here unchanged.</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+  window.UGV = {
+    order: ["pure_pursuit", "mpc_current", "mpc_tuned", "bc", "dagger", "dagger_posthoc", "dfilt_noaug",
+            "dfilt_last", "dfilt_val", "rl12", "final_nn", "final"],
+    labels: {pure_pursuit: "Pure pursuit", mpc_current: "MPC (hand-set)", mpc_tuned: "MPC (tuned) = teacher",
+             bc: "BC", dagger: "DAgger", dagger_posthoc: "DAgger + filter (post hoc)",
+             dfilt_noaug: "Filter-DAgger, no synthetic paths", dfilt_last: "Filter-DAgger, last round",
+             dfilt_val: "Filter-DAgger, validation-chosen round", rl12: "+ RL (12 synthetic paths)",
+             final_nn: "Final network alone", final: "Final: network + filter",
+             adversarial: "Adversarial command, no filter", "adversarial+filter": "Adversarial command + filter"},
+    metric: "extra_max_cm",
+    compare: "dfilt_last",
+    fold: (f) => "Fold " + String(f).slice(5, 7),
+  };
+  [["l1", 0], ["l2", 1], ["l3", 2]].forEach(([c, i]) => document.querySelectorAll(".ugv-sw." + c).forEach((e) => { e.style.backgroundColor = dash.colors[i]; }));
+  document.querySelectorAll(".js-metric").forEach((s) => s.addEventListener("change", () => { window.UGV.metric = s.value; dash.draw("ladder"); }));
+  document.querySelectorAll(".js-compare").forEach((s) => s.addEventListener("change", () => { window.UGV.compare = s.value; dash.draw("runs"); }));
+
+  // ---------------- calcs (readers can read these in Sources)
+  dash.calc("ablation", {
+    inputs: ["main", "timing"],
+    title: "Ablation: one row per method",
+    description: "Worst case over the 3 folds from results/final/main.csv; RMS is the mean over the 9 runs; compute from timing.csv.",
+    fn: (main, timing) => {
+      const order = ["pure_pursuit", "mpc_current", "mpc_tuned", "bc", "dagger", "dagger_posthoc", "dfilt_noaug",
+                     "dfilt_last", "dfilt_val", "rl12", "final_nn", "final"];
+      const label = {pure_pursuit: "Pure pursuit", mpc_current: "MPC (hand-set)", mpc_tuned: "MPC (tuned) = teacher",
+                     bc: "BC", dagger: "DAgger", dagger_posthoc: "DAgger + filter (post hoc)",
+                     dfilt_noaug: "Filter-DAgger, no synthetic paths", dfilt_last: "Filter-DAgger, last round",
+                     dfilt_val: "Filter-DAgger, validation-chosen round", rl12: "+ RL (12 synthetic paths)",
+                     final_nn: "Final network alone", final: "Final: network + filter"};
+      const r2 = (v, k) => Math.round(v * 10 ** k) / 10 ** k;
+      return order.filter((m) => main.some((r) => r.method === m)).map((m) => {
+        const g = main.filter((r) => r.method === m);
+        const te = g.filter((r) => r.role === "test drive"), ex = g.filter((r) => r.role === "extra path");
+        const t = timing.find((r) => r.method === m) || {};
+        const done = g.filter((r) => String(r.completed) === "True").length;
+        return {
+          method: m, label: label[m], completed: done + "/" + g.length, all_done: done === g.length,
+          test_max_cm: r2(d3.max(te, (r) => +r.max_ey) * 100, 2),
+          extra_max_cm: r2(d3.max(ex, (r) => +r.max_ey) * 100, 2),
+          row_rms_mm: r2(d3.mean(g, (r) => +r.row_rms_ey) * 1000, 2),
+          turn_rms_mm: r2(d3.mean(g, (r) => +r.turn_rms_ey) * 1000, 2),
+          corridor_viol_pct: r2(d3.max(g, (r) => +r.corridor_violation_pct), 3),
+          rate_viol_pct: r2(d3.max(g, (r) => +r.rate_violation_pct), 3),
+          ms_median: r2(+t.ms_median, 3), ms_p99: r2(+t.ms_p99, 2),
+        };
+      });
+    },
+  });
+
+  dash.calc("kpi", {
+    inputs: ["ablation", "timing"],
+    title: "Headline numbers",
+    description: "Final controller vs the tuned MPC, taken from the ablation rows and timing.csv.",
+    fn: (ablation, timing) => {
+      const f = ablation.find((r) => r.method === "final"), m = ablation.find((r) => r.method === "mpc_tuned");
+      const tf = timing.find((r) => r.method === "final"), tm = timing.find((r) => r.method === "mpc_tuned");
+      if (!f || !m || !tf || !tm) return [];
+      return [{
+        runs: f.completed,
+        violations: Math.round((f.corridor_viol_pct + f.rate_viol_pct) * 1000) / 1000,
+        speedup_median: Math.round((+tm.ms_median / +tf.ms_median) * 10) / 10,
+        row_rms_final_mm: Math.round(f.row_rms_mm * 10) / 10, row_rms_mpc_mm: Math.round(m.row_rms_mm * 10) / 10,
+        extra_final_cm: Math.round(f.extra_max_cm * 10) / 10, extra_mpc_cm: Math.round(m.extra_max_cm * 10) / 10,
+      }];
+    },
+  });
+
+  dash.calc("robust_worst", {
+    inputs: ["robust"],
+    title: "Robustness, worst over folds",
+    description: "For each plant change and controller: worst lateral error and worst corridor violation over the 3 test drives (robust.csv).",
+    fn: (robust) => {
+      const conds = ["nominal", "a x0.9", "a x1.1", "b x0.9", "b x1.1", "tau 0.15", "tau 0.30", "noise"];
+      const ms = ["mpc_tuned", "final_nn", "final"];
+      const out = [];
+      conds.forEach((c) => ms.forEach((m) => {
+        const g = robust.filter((r) => r.condition === c && r.method === m);
+        if (!g.length) return;
+        out.push({key: c + "|" + m, condition: c, method: m,
+                  max_ey_cm: Math.round(d3.max(g, (r) => +r.max_ey) * 1000) / 10,
+                  corridor_viol_pct: d3.max(g, (r) => +r.corridor_violation_pct),
+                  completed: g.filter((r) => String(r.completed) === "True").length + "/" + g.length});
+      }));
+      return out;
+    },
+  });
+
+  dash.calc("failure_worst", {
+    inputs: ["failure"],
+    title: "Failure cases, worst over folds",
+    description: "For each case and controller: worst error, worst distance beyond the corridor, longest time outside and least progress over the 3 test drives (failure.csv).",
+    fn: (failure) => {
+      const label = {mpc_tuned: "MPC (tuned)", final_nn: "Network alone", final: "Network + filter",
+                     adversarial: "Adversarial command, no filter", "adversarial+filter": "Adversarial command + filter"};
+      const keys = [];
+      failure.forEach((r) => { const k = r.case + "|" + r.method; if (!keys.includes(k)) keys.push(k); });
+      return keys.map((k) => {
+        const g = failure.filter((r) => r.case + "|" + r.method === k);
+        return {key: k, case: g[0].case, method: g[0].method, label: label[g[0].method] || g[0].method,
+                max_ey_m: d3.max(g, (r) => +r.max_ey), max_excess_m: d3.max(g, (r) => +r.max_excess_m),
+                time_outside_s: d3.max(g, (r) => +r.time_outside_s), progress_m: d3.min(g, (r) => +r.progress_m)};
+      });
+    },
+  });
+
+  dash.calc("mpc_val_score", {
+    inputs: ["mpc_val"],
+    title: "MPC on the validation paths",
+    description: "Per fold: mean and worst of each validation path's worst lateral error for the tuned MPC (mpc_validation.csv).",
+    fn: (mpc_val) => {
+      const folds = [...new Set(mpc_val.map((r) => r.fold))];
+      return folds.map((f) => {
+        const g = mpc_val.filter((r) => r.fold === f);
+        return {fold: f, score: Math.round(d3.mean(g, (r) => +r.max_ey) * 10000) / 10000, worst: d3.max(g, (r) => +r.max_ey)};
+      });
+    },
+  });
+</script>
+
+<script>
+  // ---------------- small helpers shared by drawings
+  window.UGVH = {
+    ok: (...ids) => ids.map((i) => dash.data(i)).find((d) => d.status !== "ok") || null,
+    fail(el, st, what) {
+      el.replaceChildren();
+      if (!st || st.status === "loading") { el.textContent = "—"; return; }
+      if (st.status === "error" || st.status === "missing") {
+        const p = document.createElement("p"); p.className = "ugv-err"; p.textContent = "Could not load " + what + ".";
+        el.appendChild(p);
+      } else el.textContent = "—";
+    },
+    tip(el) {
+      let t = el.querySelector(".ugv-tip");
+      if (!t) { t = document.createElement("div"); t.className = "ugv-tip"; t.hidden = true; el.appendChild(t); }
+      return {
+        show(ev, lines) {
+          t.replaceChildren();
+          lines.forEach(([txt, muted], i) => { const d = document.createElement("div"); if (muted) d.className = "muted"; if (i === 0) d.style.fontWeight = "600"; d.textContent = txt; t.appendChild(d); });
+          t.hidden = false;
+          const b = el.getBoundingClientRect();
+          let x = ev.clientX - b.left + 12, y = ev.clientY - b.top + 12;
+          if (x + t.offsetWidth > b.width) x = Math.max(0, ev.clientX - b.left - t.offsetWidth - 12);
+          if (y + t.offsetHeight > b.height + 40) y = Math.max(0, ev.clientY - b.top - t.offsetHeight - 12);
+          t.style.left = x + "px"; t.style.top = y + "px";
+        },
+        hide() { t.hidden = true; },
+      };
+    },
+    fmt: (v, unit) => {
+      if (v == null || isNaN(v)) return "—";
+      if (unit === "ms") return v < 0.1 ? Math.round(v * 1000) + " µs" : d3.format(".2f")(v) + " ms";
+      if (unit === "mm") return d3.format(".1f")(v) + " mm";
+      return (v >= 10 ? d3.format(".1f")(v) : d3.format(".2f")(v)) + " cm";
+    },
+    textW(svg, strs, cls) {
+      const g = svg.append("g"); let w = 0;
+      strs.forEach((s) => { const t = g.append("text").attr("class", cls || "").text(s); w = Math.max(w, t.node().getComputedTextLength()); });
+      g.remove(); return w;
+    },
+  };
+</script>
+
+<script>
+  // ---------------- headline words and tiles
+  const UGV_KPI = [["k-runs", "runs"], ["k-viol", "violations"], ["k-speed", "speedup_median"], ["k-xf", "extra_final_cm"],
+                   ["k-xm", "extra_mpc_cm"], ["t-runs", "runs"], ["t-viol", "violations"], ["t-rmsf", "row_rms_final_mm"],
+                   ["t-rmsm", "row_rms_mpc_mm"], ["t-speed", "speedup_median"]];
+  UGV_KPI.forEach(([name, field]) => dash.draw(name, (el) => {
+    const d = dash.data("kpi");
+    if (d.status === "loading") { el.textContent = "—"; return; }
+    el.classList.remove("dash-skeleton");
+    el.textContent = d.status === "ok" && d.data.length ? String(d.data[0][field]) : "—";
+  }));
+  [["t-msf", "final"], ["t-msm", "mpc_tuned"]].forEach(([name, m]) => dash.draw(name, (el) => {
+    const d = dash.data("timing");
+    if (d.status === "loading") { el.textContent = "—"; return; }
+    el.classList.remove("dash-skeleton");
+    const r = d.status === "ok" ? d.data.find((x) => x.method === m) : null;
+    el.textContent = r ? String(+r.ms_median) : "—";
+  }));
+</script>
+
+<script>
+  // ---------------- method ladder
+  dash.draw("ladder", (el) => {
+    const H = window.UGVH, d = dash.data("ablation");
+    if (d.status !== "ok") return H.fail(el, d, "the ablation results");
+    el.replaceChildren();
+    const metric = window.UGV.metric;
+    const unit = metric.startsWith("ms") ? "ms" : metric.endsWith("_mm") ? "mm" : "cm";
+    const rows = d.data.filter((r) => r[metric] > 0);
+    const W = el.clientWidth || 600, rowH = 30;
+    const svg = d3.select(el).append("svg").attr("role", "img")
+      .attr("aria-label", "Bar chart of " + metric + " for each method, log scale");
+    const labW = Math.min(W * 0.45, H.textW(svg, rows.map((r) => r.label), "lab") + 12);
+    const valW = H.textW(svg, rows.map((r) => H.fmt(r[metric], unit)), "val") + 14;
+    const m = {l: labW, r: valW, t: 8, b: 26};
+    const h = m.t + m.b + rows.length * rowH;
+    svg.attr("viewBox", `0 0 ${W} ${h}`).attr("height", h);
+    const lo = d3.min(rows, (r) => r[metric]), hi = d3.max(rows, (r) => r[metric]);
+    const x = d3.scaleLog().domain([lo / 1.6, hi * 1.15]).range([m.l, W - m.r]).nice();
+    const y = d3.scaleBand().domain(rows.map((r) => r.method)).range([m.t, h - m.b]).padding(0.28);
+    svg.append("g").attr("class", "grid").attr("transform", `translate(0,${h - m.b})`)
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((W - m.l - m.r) / 90)), "~g").tickSize(-(h - m.t - m.b)))
+      .call((g) => g.select(".domain").remove());
+    const mpc = rows.find((r) => r.method === "mpc_tuned");
+    const bad = (r) => r.corridor_viol_pct > 0 || r.rate_viol_pct > 0 || !r.all_done;
+    const color = (r) => r.method === "final" ? dash.colors[0] : r.method === "mpc_tuned" ? dash.colors[1]
+      : bad(r) ? "var(--cds-chart-status-critical)" : "var(--cds-chart-muted)";
+    const tip = H.tip(el);
+    svg.append("g").selectAll("rect").data(rows).join("rect")
+      .attr("x", x.range()[0]).attr("y", (r) => y(r.method)).attr("height", y.bandwidth())
+      .attr("width", (r) => Math.max(1, x(r[metric]) - x.range()[0])).attr("rx", 2)
+      .style("fill", color)
+      .on("pointermove", (ev, r) => tip.show(ev, [[r.label], [H.fmt(r[metric], unit)],
+        ["Completed " + r.completed + " · corridor viol. " + r.corridor_viol_pct + "% · rate viol. " + r.rate_viol_pct + "%", true]]))
+      .on("pointerleave", () => tip.hide());
+    svg.append("g").selectAll("text").data(rows).join("text").attr("class", "lab")
+      .attr("x", m.l - 8).attr("y", (r) => y(r.method) + y.bandwidth() / 2).attr("dy", "0.35em").attr("text-anchor", "end")
+      .style("font-weight", (r) => r.method === "final" ? 600 : null).text((r) => r.label);
+    svg.append("g").selectAll("text").data(rows).join("text").attr("class", "val")
+      .attr("x", (r) => x(r[metric]) + 6).attr("y", (r) => y(r.method) + y.bandwidth() / 2).attr("dy", "0.35em")
+      .text((r) => H.fmt(r[metric], unit));
+    if (mpc) svg.append("line").attr("x1", x(mpc[metric])).attr("x2", x(mpc[metric])).attr("y1", m.t).attr("y2", h - m.b)
+      .style("stroke", "var(--cds-chart-reference)").style("stroke-dasharray", "4 3");
+  });
+</script>
+
+<script>
+  // ---------------- run by run
+  dash.draw("runs", (el) => {
+    const H = window.UGVH, d = dash.data("main");
+    if (d.status !== "ok") return H.fail(el, d, "the per-run results");
+    el.replaceChildren();
+    const cmp = window.UGV.compare, L = window.UGV.labels;
+    const series = [["final", dash.colors[0]], ["mpc_tuned", dash.colors[1]], [cmp, dash.colors[2]]];
+    const runs = [];
+    d.data.forEach((r) => { const k = r.fold + "|" + r.drive; if (!runs.find((q) => q.k === k)) runs.push({k, fold: r.fold, drive: r.drive, role: r.role}); });
+    runs.sort((a, b) => a.fold.localeCompare(b.fold) || (a.role === "test drive" ? -1 : b.role === "test drive" ? 1 : a.drive.localeCompare(b.drive)));
+    const val = (run, m) => { const r = d.data.find((q) => q.fold === run.fold && q.drive === run.drive && q.method === m); return r ? r : null; };
+    const W = el.clientWidth || 600, h = 300, m = {l: 48, r: 12, t: 12, b: 48};
+    const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${W} ${h}`).attr("height", h).attr("role", "img")
+      .attr("aria-label", "Worst lateral error of each run for the final controller, the MPC and " + L[cmp]);
+    const vals = [];
+    runs.forEach((run) => series.forEach(([mm]) => { const r = val(run, mm); if (r && +r.max_ey > 0) vals.push(+r.max_ey * 100); }));
+    const y = d3.scaleLog().domain([d3.min(vals) / 1.5, Math.max(120, d3.max(vals) * 1.2)]).range([h - m.b, m.t]).nice();
+    const x = d3.scaleBand().domain(runs.map((r) => r.k)).range([m.l, W - m.r]).padding(0.2);
+    svg.append("g").attr("class", "grid").attr("transform", `translate(${m.l},0)`)
+      .call(d3.axisLeft(y).ticks(5, "~g").tickSize(-(W - m.l - m.r))).call((g) => g.select(".domain").remove());
+    svg.append("text").attr("x", 0).attr("y", m.t - 2).text("cm");
+    // corridor line: 100 cm on rows
+    svg.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(100)).attr("y2", y(100))
+      .style("stroke", "var(--cds-chart-status-critical)").style("stroke-dasharray", "4 3");
+    svg.append("text").attr("x", W - m.r).attr("y", y(100) - 4).attr("text-anchor", "end").text("±1 m corridor (rows)");
+    const narrow = x.bandwidth() < 46;
+    const ax = svg.append("g").attr("transform", `translate(0,${h - m.b})`);
+    runs.forEach((run) => {
+      const cx = x(run.k) + x.bandwidth() / 2;
+      ax.append("text").attr("x", cx).attr("y", 14).attr("text-anchor", "middle").text(window.UGV.fold(run.fold).replace("Fold ", "F"));
+      ax.append("text").attr("x", cx).attr("y", 28).attr("text-anchor", "middle")
+        .text(run.role === "test drive" ? (narrow ? "test" : "test drive") : "path " + run.drive.slice(0, 2));
+    });
+    const tip = H.tip(el), off = x.bandwidth() / 4;
+    series.forEach(([mm, c], j) => {
+      const pts = runs.map((run) => ({run, r: val(run, mm)})).filter((p) => p.r);
+      svg.append("g").selectAll("circle").data(pts).join("circle")
+        .attr("cx", (p) => x(p.run.k) + x.bandwidth() / 2 + (j - 1) * off).attr("cy", (p) => y(Math.max(+p.r.max_ey * 100, y.domain()[0])))
+        .attr("r", mm === "final" ? 6 : 5).style("fill", c).style("stroke", "var(--color-panel)").style("stroke-width", 1.5)
+        .on("pointermove", (ev, p) => tip.show(ev, [[L[mm]], [window.UGV.fold(p.run.fold) + " · " + (p.run.role === "test drive" ? "test drive " : "extra path ") + p.run.drive.slice(0, 2), true],
+          ["Worst |e_y| " + H.fmt(+p.r.max_ey * 100, "cm")], ["Completed: " + (String(p.r.completed) === "True" ? "yes" : "no") + " · corridor viol. " + p.r.corridor_violation_pct + "%", true]]))
+        .on("pointerleave", () => tip.hide());
+    });
+  });
+</script>
+
+<script>
+  // ---------------- robustness
+  dash.draw("robust", (el) => {
+    const H = window.UGVH, d = dash.data("robust_worst");
+    if (d.status !== "ok") return H.fail(el, d, "the robustness results");
+    el.replaceChildren();
+    const ms = [["mpc_tuned", dash.colors[1], "MPC (tuned)"], ["final_nn", dash.colors[2], "Network alone"], ["final", dash.colors[0], "Network + filter"]];
+    const name = {nominal: "Nominal", "a x0.9": "speed slip a × 0.9", "a x1.1": "speed slip a × 1.1", "b x0.9": "yaw slip b × 0.9",
+                  "b x1.1": "yaw slip b × 1.1", "tau 0.15": "lag τ = 0.15 s", "tau 0.30": "lag τ = 0.30 s", noise: "sensor noise"};
+    const conds = [...new Set(d.data.map((r) => r.condition))];
+    const W = el.clientWidth || 400;
+    const svg = d3.select(el).append("svg").attr("role", "img").attr("aria-label", "Worst lateral error per plant change for MPC, network alone and network with filter");
+    const labW = H.textW(svg, conds.map((c) => name[c] || c), "lab") + 10;
+    const valW = H.textW(svg, ["00.0 cm"], "val") + 10;
+    const m = {l: labW, r: valW, t: 6, b: 24}, gh = 3 * 9 + 10, h = m.t + m.b + conds.length * gh;
+    svg.attr("viewBox", `0 0 ${W} ${h}`).attr("height", h);
+    const x = d3.scaleLinear().domain([0, d3.max(d.data, (r) => r.max_ey_cm) * 1.05]).range([m.l, W - m.r]).nice();
+    svg.append("g").attr("class", "grid").attr("transform", `translate(0,${h - m.b})`)
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((W - m.l - m.r) / 70))).tickSize(-(h - m.t - m.b)).tickFormat((v) => v + " cm"))
+      .call((g) => g.select(".domain").remove());
+    const tip = H.tip(el);
+    conds.forEach((c, i) => {
+      const y0 = m.t + i * gh;
+      svg.append("text").attr("class", "lab").attr("x", m.l - 8).attr("y", y0 + gh / 2 - 3).attr("dy", "0.35em").attr("text-anchor", "end").text(name[c] || c);
+      ms.forEach(([mm, col, lab], j) => {
+        const r = d.data.find((q) => q.condition === c && q.method === mm); if (!r) return;
+        const yy = y0 + j * 9;
+        svg.append("rect").attr("x", m.l).attr("y", yy).attr("height", 7).attr("width", Math.max(1, x(r.max_ey_cm) - m.l)).attr("rx", 1.5).style("fill", col)
+          .on("pointermove", (ev) => tip.show(ev, [[name[c] || c], [lab + ": " + r.max_ey_cm + " cm"], ["Completed " + r.completed + " · corridor viol. " + r.corridor_viol_pct + "%", true]]))
+          .on("pointerleave", () => tip.hide());
+        if (mm === "final") svg.append("text").attr("class", "val").attr("x", x(r.max_ey_cm) + 4).attr("y", yy + 3.5).attr("dy", "0.35em").text(r.max_ey_cm + " cm");
+      });
+    });
+  });
+</script>
+
+<script>
+  // ---------------- validation selection
+  dash.draw("val", (el) => {
+    const H = window.UGVH;
+    const bad = H.ok("dval", "rl48", "mpc_val_score");
+    if (bad) return H.fail(el, bad, "the validation results");
+    el.replaceChildren();
+    const dv = dash.data("dval").data, rl = dash.data("rl48").data, mv = dash.data("mpc_val_score").data;
+    const folds = [...new Set(dv.map((r) => r.fold))];
+    const W = el.clientWidth || 400, ph = 120, gap = 34, m = {l: 44, r: 10, t: 18, b: 22};
+    const h = folds.length * (ph + gap);
+    const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${W} ${h}`).attr("height", h).attr("role", "img")
+      .attr("aria-label", "Validation score of each DAgger round and RL candidate for each fold, with the chosen ones ringed");
+    const steps = ["R1", "R2", "R3", "R4", "k0", "k1", "k2", "k3", "k4"];
+    const x = d3.scalePoint().domain(steps).range([m.l, W - m.r]).padding(0.3);
+    const ymax = d3.max([...dv.map((r) => +r.score), ...rl.map((r) => +r.score)]) * 1.1;
+    const tip = H.tip(el);
+    folds.forEach((f, i) => {
+      const g = svg.append("g").attr("transform", `translate(0,${i * (ph + gap)})`);
+      const y = d3.scaleLinear().domain([0, ymax]).range([m.t + ph - m.b, m.t]).nice();
+      g.append("g").attr("class", "grid").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(3).tickSize(-(W - m.l - m.r)).tickFormat((v) => v + " m"))
+        .call((a) => a.select(".domain").remove());
+      g.append("text").attr("class", "lab").attr("x", m.l).attr("y", m.t - 6).style("font-weight", 600).text(window.UGV.fold(f));
+      g.append("g").attr("transform", `translate(0,${m.t + ph - m.b})`).call(d3.axisBottom(x).tickSize(3)).attr("class", "axis");
+      const mp = mv.find((r) => r.fold === f);
+      if (mp) {
+        g.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(mp.score)).attr("y2", y(mp.score)).style("stroke", "var(--cds-chart-reference)").style("stroke-dasharray", "4 3");
+        g.append("text").attr("x", W - m.r).attr("y", y(mp.score) - 4).attr("text-anchor", "end").text("MPC " + d3.format(".3f")(mp.score) + " m");
+      }
+      const da = dv.filter((r) => r.fold === f).map((r) => ({s: "R" + r.candidate, v: +r.score, worst: +r.worst_max_ey, chosen: String(r.chosen) === "True", adm: String(r.admissible) === "True", kind: "DAgger round " + r.candidate}));
+      const ra = rl.filter((r) => r.fold === f).map((r) => ({s: "k" + r.candidate, v: +r.score, worst: +r.val_worst_max_ey, chosen: String(r.chosen) === "True", adm: String(r.admissible) === "True",
+        kind: "RL candidate " + r.candidate + (+r.candidate === 0 ? " (start = round " + r.start_round + ")" : "")}));
+      [[da, dash.colors[2]], [ra, dash.colors[0]]].forEach(([pts, col]) => {
+        g.append("path").datum(pts).attr("d", d3.line().x((p) => x(p.s)).y((p) => y(p.v))).style("fill", "none").style("stroke", col).style("stroke-width", 1.6);
+        g.append("g").selectAll("circle").data(pts).join("circle").attr("cx", (p) => x(p.s)).attr("cy", (p) => y(p.v)).attr("r", 3.5)
+          .style("fill", (p) => p.adm ? col : "var(--color-panel)").style("stroke", col).style("stroke-width", 1.5)
+          .on("pointermove", (ev, p) => tip.show(ev, [[window.UGV.fold(f) + " · " + p.kind], ["Score " + d3.format(".3f")(p.v) + " m · worst path " + d3.format(".2f")(p.worst) + " m"],
+            [(p.adm ? "admissible" : "not admissible (a path failed or left the corridor)") + (p.chosen ? " · chosen" : ""), true]]))
+          .on("pointerleave", () => tip.hide());
+        g.append("g").selectAll("circle").data(pts.filter((p) => p.chosen)).join("circle").attr("cx", (p) => x(p.s)).attr("cy", (p) => y(p.v)).attr("r", 8)
+          .style("fill", "none").style("stroke", "var(--color-fg)").style("stroke-width", 1.4).style("pointer-events", "none");
+      });
+    });
+  });
+</script>
+
+<script>
+  // ---------------- tables
+  dash.draw("failure", (tb) => {
+    const d = dash.data("failure_worst");
+    tb.replaceChildren();
+    if (d.status !== "ok") return;
+    const f2 = d3.format(".3f"), f1 = d3.format(".1f");
+    d.data.forEach((r) => {
+      const tr = document.createElement("tr");
+      tr.dataset.key = encodeURIComponent(r.key);
+      if (r.method === "final" || r.method === "adversarial+filter") tr.className = "hl";
+      [[r.case], [r.label], [f2(r.max_ey_m)], [f2(r.max_excess_m), r.max_excess_m > 0.05 ? "ugv-bad" : ""], [f1(r.time_outside_s)], [f1(r.progress_m)]]
+        .forEach(([t, cls]) => { const td = document.createElement("td"); td.textContent = t; if (cls) td.className = cls; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+  });
+  dash.draw("ablation", (tb) => {
+    const d = dash.data("ablation");
+    tb.replaceChildren();
+    if (d.status !== "ok") return;
+    d.data.forEach((r) => {
+      const tr = document.createElement("tr");
+      tr.dataset.key = encodeURIComponent(r.method);
+      if (r.method === "final" || r.method === "mpc_tuned") tr.className = "hl";
+      [[r.label], [r.completed, r.all_done ? "" : "ugv-bad"], [r.test_max_cm], [r.extra_max_cm], [r.row_rms_mm], [r.turn_rms_mm],
+       [r.corridor_viol_pct, r.corridor_viol_pct > 0 ? "ugv-bad" : ""], [r.rate_viol_pct, r.rate_viol_pct > 0 ? "ugv-bad" : ""], [r.ms_median], [r.ms_p99]]
+        .forEach(([t, cls]) => { const td = document.createElement("td"); td.textContent = String(t); if (cls) td.className = cls; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+  });
+</script>
