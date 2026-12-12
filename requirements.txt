@@ -1,6 +1,7 @@
-rosbags>=0.10
+# run the controller (run_controller.py, final_eval.py)
 numpy
 scipy
 pandas
-scikit-learn
 matplotlib
+casadi>=3.6
+osqp>=0.6

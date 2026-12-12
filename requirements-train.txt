@@ -1,0 +1,5 @@
+# retraining and fine-tuning (rerun_all.sh) and raw-data extraction
+-r requirements.txt
+torch
+scikit-learn
+rosbags>=0.10
