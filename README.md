@@ -3,7 +3,7 @@
 Term project for MO89905 (Prof. Kyunghwan Choi, KAIST, Fall 2026), MD SYMUM HOSSAIN (20264789).
 A tuned nonlinear MPC is imitated by a small network (24-64-64-2) that runs with a predictive safety
 filter, on a leave-one-drive-out benchmark built from real Clearpath Jackal drives of the public
-CitrusFarm dataset. Report: `report/`. Video: https://youtu.be/u9YQu48l_sI
+CitrusFarm dataset. The report is submitted as a separate PDF. Video: https://youtu.be/u9YQu48l_sI
 
 ## Run the final controller locally
 
@@ -63,7 +63,7 @@ docs/                    detailed run instructions, self-test example outputs
 ## Workflow
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-train.txt   # includes rosbags and scikit-learn
 # 1. download raw bags outside the repo (see docs/feasibility_README.md), set data_root in config.json
 python extract.py --config config.json            # writes data/processed/, then commit it
 # 2. set lever_arm_xy in config.json from the calibration files
